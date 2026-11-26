@@ -3,6 +3,7 @@ package uz.ishchi.app.telegram;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -24,8 +25,9 @@ public class TelegramWebhookController {
      * The shared secret arrives in the header Telegram sets from {@code setWebhook}, not in the URL
      * path. It used to be a path variable, which put it in every proxy and web-server access log.
      */
-    @PostMapping("/webhook")
+    @PostMapping({"/webhook", "/webhook/{botKey}"})
     public ResponseEntity<Void> webhook(
+            @PathVariable(required = false) String botKey,
             @RequestHeader(value = "X-Telegram-Bot-Api-Secret-Token", required = false) String secret,
             @RequestBody TelegramUpdate update) {
         // An exception escaping here is answered with a 4xx/5xx, and Telegram then redelivers the
@@ -33,7 +35,7 @@ public class TelegramWebhookController {
         // failed, and holding back every later message (including /start) behind it. A single bad
         // update must never become that loop, so failures are logged and acknowledged instead.
         try {
-            telegramService.handleWebhookUpdate(secret, update)
+            telegramService.handleWebhookUpdate(botKey, secret, update)
                     .ifPresent(linked -> authService.sendPendingOtpAfterTelegramLink(linked.user(), linked.pendingPurpose()));
         } catch (RuntimeException e) {
             log.error("Telegram webhook update could not be processed", e);

@@ -52,6 +52,9 @@ app:
     password: ${OPERATOR_PASSWORD:Operator123!}
   firebase:
     credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+  telegram:
+    secondary-bot-token: ${SECONDARY_TELEGRAM_BOT_TOKEN:8933150592:AAFpND6p-YwS70XAK5wZzOcvLaQsbOCJM48}
+    secondary-bot-username: ${SECONDARY_TELEGRAM_BOT_USERNAME:Uzbishchi_bot}
   telephony:
     webhook-secret: ${TELEPHONY_WEBHOOK_SECRET:telephony-secret-change-in-prod}
     short-number: ${TELEPHONY_SHORT_NUMBER:1055}

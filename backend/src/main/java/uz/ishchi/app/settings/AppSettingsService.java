@@ -15,7 +15,9 @@ import uz.ishchi.app.telegram.TelegramClient;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +33,12 @@ public class AppSettingsService {
 
     @Value("${app.base-url}")
     private String baseUrl;
+
+    @Value("${app.telegram.secondary-bot-token:}")
+    private String secondaryBotToken;
+
+    @Value("${app.telegram.secondary-bot-username:}")
+    private String secondaryBotUsername;
 
     @Transactional(readOnly = true)
     public AppSettingsResponse get() {
@@ -93,6 +101,35 @@ public class AppSettingsService {
         return load().getTelegramBotUsername();
     }
 
+    public String getSecondaryTelegramBotToken() {
+        return secondaryBotToken;
+    }
+
+    public String getSecondaryTelegramBotUsername() {
+        return secondaryBotUsername;
+    }
+
+    public String resolveTokenForBot(String botKey) {
+        if (botKey != null && (botKey.equalsIgnoreCase("uzbishchi_bot") || botKey.equalsIgnoreCase("uzbishchi"))) {
+            if (secondaryBotToken != null && !secondaryBotToken.isBlank()) {
+                return secondaryBotToken;
+            }
+        }
+        return getTelegramBotToken();
+    }
+
+    public List<String> getAllBotTokens() {
+        List<String> tokens = new ArrayList<>();
+        String primary = getTelegramBotToken();
+        if (primary != null && !primary.isBlank()) {
+            tokens.add(primary);
+        }
+        if (secondaryBotToken != null && !secondaryBotToken.isBlank() && !secondaryBotToken.equals(primary)) {
+            tokens.add(secondaryBotToken);
+        }
+        return tokens;
+    }
+
     public boolean isTelegramConfigured() {
         AppSettings s = load();
         return s.getTelegramBotToken() != null && s.getTelegramBotUsername() != null;
@@ -129,19 +166,29 @@ public class AppSettingsService {
     @Transactional
     public void ensureWebhookRegistered() {
         AppSettings settings = load();
-        String token = telegramTokenCipher.decrypt(settings.getTelegramBotToken());
-        if (token == null || token.isBlank()) {
-            return;
-        }
+        String primaryToken = telegramTokenCipher.decrypt(settings.getTelegramBotToken());
         if (settings.getTelegramWebhookSecret() == null) {
             settings.setTelegramWebhookSecret(generateWebhookSecret());
         }
-        if (!telegramClient.setWebhook(token, webhookUrl(), settings.getTelegramWebhookSecret())) {
-            log.warn("Telegram webhook'ni o'rnatib bo'lmadi ({}) — admin panelda bot tokenini qayta saqlang",
-                    webhookUrl());
-        }
+        String secret = settings.getTelegramWebhookSecret();
         String tmaUrl = (baseUrl.endsWith("/") ? baseUrl : baseUrl + "/") + "tma/";
-        telegramClient.setChatMenuButton(token, "Ishchi", tmaUrl);
+
+        if (primaryToken != null && !primaryToken.isBlank()) {
+            String primaryUrl = baseUrl + "/api/telegram/webhook/ishchi_app_bot";
+            if (!telegramClient.setWebhook(primaryToken, primaryUrl, secret)) {
+                log.warn("Telegram primary webhook'ni o'rnatib bo'lmadi ({}) — admin panelda bot tokenini qayta saqlang",
+                        primaryUrl);
+            }
+            telegramClient.setChatMenuButton(primaryToken, "Ishchi", tmaUrl);
+        }
+
+        if (secondaryBotToken != null && !secondaryBotToken.isBlank() && !secondaryBotToken.equals(primaryToken)) {
+            String secondaryUrl = baseUrl + "/api/telegram/webhook/Uzbishchi_bot";
+            if (!telegramClient.setWebhook(secondaryBotToken, secondaryUrl, secret)) {
+                log.warn("Secondary Telegram webhook'ni o'rnatib bo'lmadi ({})", secondaryUrl);
+            }
+            telegramClient.setChatMenuButton(secondaryBotToken, "Ishchi", tmaUrl);
+        }
     }
 
     private String generateWebhookSecret() {

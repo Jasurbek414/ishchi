@@ -98,9 +98,16 @@ public class TelegramService {
     }
 
     public void sendOtp(long chatId, String code) {
-        String token = appSettingsService.getTelegramBotToken();
-        if (token == null) return;
-        telegramClient.sendMessage(token, chatId, "Tasdiqlash kodingiz: " + code);
+        sendToAnyBot(chatId, "Tasdiqlash kodingiz: " + code);
+    }
+
+    public boolean sendToAnyBot(long chatId, String text) {
+        for (String token : appSettingsService.getAllBotTokens()) {
+            if (token != null && !token.isBlank() && telegramClient.sendMessage(token, chatId, text)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Resolves the linked-chat list for an admin broadcast, then hands the actual sending off
@@ -130,7 +137,7 @@ public class TelegramService {
     public void sendBroadcast(String token, List<Long> chatIds, String text) {
         for (Long chatId : chatIds) {
             try {
-                telegramClient.sendMessage(token, chatId, text);
+                sendToAnyBot(chatId, text);
                 Thread.sleep(35);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -150,7 +157,12 @@ public class TelegramService {
      */
     @Transactional
     public Optional<LinkedUser> handleWebhookUpdate(String presentedSecret, TelegramUpdate update) {
-        String token = appSettingsService.getTelegramBotToken();
+        return handleWebhookUpdate(null, presentedSecret, update);
+    }
+
+    @Transactional
+    public Optional<LinkedUser> handleWebhookUpdate(String botKey, String presentedSecret, TelegramUpdate update) {
+        String token = appSettingsService.resolveTokenForBot(botKey);
         if (token == null || !appSettingsService.matchesWebhookSecret(presentedSecret)) {
             return Optional.empty();
         }
@@ -416,11 +428,7 @@ public class TelegramService {
     public TelegramFeedbackResponse replyToFeedback(Long feedbackId, String text) {
         TelegramFeedback feedback = feedbackRepository.findById(feedbackId)
                 .orElseThrow(() -> ApiException.notFound("Xabar topilmadi"));
-        String token = appSettingsService.getTelegramBotToken();
-        if (token == null) {
-            throw ApiException.badRequest("Telegram bot ulanmagan");
-        }
-        if (!telegramClient.sendMessage(token, feedback.getChatId(), text)) {
+        if (!sendToAnyBot(feedback.getChatId(), text)) {
             throw ApiException.badRequest("Xabarni yuborib bo'lmadi");
         }
         feedback.setAdminReply(text);
@@ -445,11 +453,7 @@ public class TelegramService {
         if (user.getTelegramChatId() == null) {
             throw ApiException.badRequest("Foydalanuvchi Telegram botga ulanmagan");
         }
-        String token = appSettingsService.getTelegramBotToken();
-        if (token == null) {
-            throw ApiException.badRequest("Telegram bot ulanmagan");
-        }
-        if (!telegramClient.sendMessage(token, user.getTelegramChatId(), text)) {
+        if (!sendToAnyBot(user.getTelegramChatId(), text)) {
             throw ApiException.badRequest("Xabarni yuborib bo'lmadi");
         }
     }
