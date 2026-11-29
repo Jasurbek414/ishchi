@@ -160,6 +160,17 @@ public class TelegramService {
         return handleWebhookUpdate(null, presentedSecret, update);
     }
 
+    /**
+     * Non-transactional entry point called by the controller via TransactionTemplate.
+     * This allows the controller's try-catch to also cover the DB commit phase,
+     * preventing Telegram redelivery loops caused by commit-time exceptions.
+     */
+    public Optional<LinkedUser> handleWebhookUpdateNonTx(String botKey, String presentedSecret, TelegramUpdate update) {
+        // Uses self (the Spring proxy) so @Transactional on handleWebhookUpdate is applied,
+        // but since TransactionTemplate already created a transaction, it joins that one (REQUIRED).
+        return self.handleWebhookUpdate(botKey, presentedSecret, update);
+    }
+
     @Transactional
     public Optional<LinkedUser> handleWebhookUpdate(String botKey, String presentedSecret, TelegramUpdate update) {
         String token = appSettingsService.resolveTokenForBot(botKey);
