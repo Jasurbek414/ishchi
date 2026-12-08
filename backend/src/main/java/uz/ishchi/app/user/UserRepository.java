@@ -37,17 +37,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     long countByCreatedAtBetween(Instant from, Instant to);
 
-    @Query("select u.telegramChatId from User u where u.telegramChatId is not null and u.active = true")
+    @Query("select distinct u.telegramChatId from User u where u.telegramChatId is not null and u.active = true")
     List<Long> findAllActiveTelegramChatIds();
 
-    @Query("select u.telegramChatId from User u where u.telegramChatId is not null and u.active = true and u.role = :role")
+    @Query("select distinct u.telegramChatId from User u where u.telegramChatId is not null and u.active = true and u.role = :role")
     List<Long> findTelegramChatIdsByRole(@Param("role") Role role);
 
-    @Query("select u.telegramChatId from User u join WorkerProfile wp on wp.user = u " +
+    @Query("select distinct u.telegramChatId from User u join WorkerProfile wp on wp.user = u " +
             "where u.telegramChatId is not null and u.active = true and u.role = 'WORKER' and wp.region.id = :regionId")
     List<Long> findWorkerTelegramChatIdsByRegion(@Param("regionId") Long regionId);
 
-    @Query("select u.telegramChatId from User u join EmployerProfile ep on ep.user = u " +
+    @Query("select distinct u.telegramChatId from User u join EmployerProfile ep on ep.user = u " +
             "where u.telegramChatId is not null and u.active = true and u.role = 'EMPLOYER' and ep.region.id = :regionId")
     List<Long> findEmployerTelegramChatIdsByRegion(@Param("regionId") Long regionId);
 

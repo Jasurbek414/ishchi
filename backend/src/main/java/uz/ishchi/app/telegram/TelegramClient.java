@@ -26,9 +26,15 @@ public class TelegramClient {
     private static final Logger log = LoggerFactory.getLogger(TelegramClient.class);
 
     private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
+            .connectTimeout(Duration.ofSeconds(5))
             .build();
     private final ObjectMapper mapper = new ObjectMapper();
+
+    private static String botId(String token) {
+        if (token == null) return "null";
+        int idx = token.indexOf(':');
+        return idx > 0 ? token.substring(0, idx) : "unknown";
+    }
 
     public record BotIdentity(String username, boolean ok) {
     }
@@ -94,18 +100,20 @@ public class TelegramClient {
             String query = "chat_id=" + chatId + "&text=" + URLEncoder.encode(text, StandardCharsets.UTF_8);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.telegram.org/bot" + token + "/sendMessage?" + query))
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofSeconds(5))
                     .POST(HttpRequest.BodyPublishers.noBody())
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             JsonNode body = mapper.readTree(response.body());
             boolean ok = body.path("ok").asBoolean(false);
             if (!ok) {
-                log.error("Telegram sendMessage muvaffaqiyatsiz: {}", response.body());
+                log.error("Telegram sendMessage muvaffaqiyatsiz (bot={} chatId={}): {}", botId(token), chatId, response.body());
+            } else {
+                log.info("Telegram sendMessage OK (bot={} chatId={} len={})", botId(token), chatId, text != null ? text.length() : 0);
             }
             return ok;
         } catch (Exception e) {
-            log.error("Telegram sendMessage so'rovi muvaffaqiyatsiz", e);
+            log.error("Telegram sendMessage so'rovi muvaffaqiyatsiz (bot={} chatId={})", botId(token), chatId, e);
             return false;
         }
     }
@@ -158,7 +166,7 @@ public class TelegramClient {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.telegram.org/bot" + token + "/sendMessage"))
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofSeconds(5))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(root)))
                     .build();
@@ -166,11 +174,13 @@ public class TelegramClient {
             JsonNode body = mapper.readTree(response.body());
             boolean ok = body.path("ok").asBoolean(false);
             if (!ok) {
-                log.error("Telegram sendMessage (keyboard) muvaffaqiyatsiz: {}", response.body());
+                log.error("Telegram sendMessage (keyboard) muvaffaqiyatsiz (bot={} chatId={}): {}", botId(token), chatId, response.body());
+            } else {
+                log.info("Telegram sendMessage (keyboard) OK (bot={} chatId={} len={})", botId(token), chatId, text != null ? text.length() : 0);
             }
             return ok;
         } catch (Exception e) {
-            log.error("Telegram sendMessage (keyboard) so'rovi muvaffaqiyatsiz", e);
+            log.error("Telegram sendMessage (keyboard) so'rovi muvaffaqiyatsiz (bot={} chatId={})", botId(token), chatId, e);
             return false;
         }
     }

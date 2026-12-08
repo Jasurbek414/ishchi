@@ -23,9 +23,14 @@ import uz.ishchi.app.user.UserRepository;
 
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class TelegramService {
@@ -66,6 +71,14 @@ public class TelegramService {
     private String baseUrl;
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_PREFERRED_BOT_CACHE = 10_000;
+
+    // Tracks which bot token each chatId most recently interacted with so outbound OTP/broadcast/reply
+    // tries that bot first instead of hitting "chat not found" on the other bot.
+    private final Map<Long, String> chatPreferredToken = new ConcurrentHashMap<>();
+    private final AtomicBoolean broadcastInProgress = new AtomicBoolean(false);
+    private volatile String lastBroadcastSignature;
+    private volatile Instant lastBroadcastAt = Instant.EPOCH;
 
     private static final String BTN_ABOUT = "ℹ️ Ilova haqida";
     private static final String BTN_CONTACT = "📞 Bog'lanish";
@@ -98,16 +111,38 @@ public class TelegramService {
     }
 
     public void sendOtp(long chatId, String code) {
-        sendToAnyBot(chatId, "Tasdiqlash kodingiz: " + code);
+        if (!sendToAnyBot(chatId, "Tasdiqlash kodingiz: " + code)) {
+            log.warn("OTP Telegram ga yuborilmadi: chatId={}", chatId);
+        }
     }
 
     public boolean sendToAnyBot(long chatId, String text) {
-        for (String token : appSettingsService.getAllBotTokens()) {
-            if (token != null && !token.isBlank() && telegramClient.sendMessage(token, chatId, text)) {
+        List<String> tokens = appSettingsService.getAllBotTokens();
+        if (tokens.isEmpty()) {
+            return false;
+        }
+        String preferred = chatPreferredToken.get(chatId);
+        if (preferred != null && tokens.contains(preferred)) {
+            if (telegramClient.sendMessage(preferred, chatId, text)) {
+                return true;
+            }
+        }
+        for (String token : tokens) {
+            if (token != null && !token.isBlank() && !token.equals(preferred)
+                    && telegramClient.sendMessage(token, chatId, text)) {
+                rememberPreferredToken(chatId, token);
                 return true;
             }
         }
         return false;
+    }
+
+    private void rememberPreferredToken(long chatId, String token) {
+        if (token == null || token.isBlank()) return;
+        if (chatPreferredToken.size() >= MAX_PREFERRED_BOT_CACHE) {
+            chatPreferredToken.clear();
+        }
+        chatPreferredToken.put(chatId, token);
     }
 
     /** Resolves the linked-chat list for an admin broadcast, then hands the actual sending off
@@ -117,34 +152,66 @@ public class TelegramService {
         if (token == null) {
             throw ApiException.badRequest("Telegram bot ulanmagan");
         }
-        List<Long> chatIds;
-        if (role == null) {
-            chatIds = userRepository.findAllActiveTelegramChatIds();
-        } else if (role == Role.ADMIN) {
-            throw ApiException.badRequest("Administratorlarga xabar yuborilmaydi");
-        } else if (regionId == null) {
-            chatIds = userRepository.findTelegramChatIdsByRole(role);
-        } else if (role == Role.WORKER) {
-            chatIds = userRepository.findWorkerTelegramChatIdsByRegion(regionId);
-        } else {
-            chatIds = userRepository.findEmployerTelegramChatIdsByRegion(regionId);
+        String fullText = title + "\n\n" + body;
+        String signature = role + "|" + regionId + "|" + fullText;
+        Instant now = Instant.now();
+        if (signature.equals(lastBroadcastSignature) && now.minusSeconds(60).isBefore(lastBroadcastAt)) {
+            throw ApiException.badRequest("Bu xabar hozirgina yuborilgan, biroz kuting");
         }
-        self.sendBroadcast(token, chatIds, title + "\n\n" + body);
+        if (!broadcastInProgress.compareAndSet(false, true)) {
+            throw ApiException.badRequest("Avvalgi ommaviy xabar yuborish jarayoni hali tugamagan");
+        }
+        List<Long> chatIds;
+        try {
+            if (role == null) {
+                chatIds = userRepository.findAllActiveTelegramChatIds();
+            } else if (role == Role.ADMIN) {
+                throw ApiException.badRequest("Administratorlarga xabar yuborilmaydi");
+            } else if (regionId == null) {
+                chatIds = userRepository.findTelegramChatIdsByRole(role);
+            } else if (role == Role.WORKER) {
+                chatIds = userRepository.findWorkerTelegramChatIdsByRegion(regionId);
+            } else {
+                chatIds = userRepository.findEmployerTelegramChatIdsByRegion(regionId);
+            }
+            List<Long> uniqueChatIds = new ArrayList<>(new LinkedHashSet<>(chatIds));
+            lastBroadcastSignature = signature;
+            lastBroadcastAt = now;
+            log.info("Telegram broadcast navbatga qo'yildi: recipients={} role={} regionId={}",
+                    uniqueChatIds.size(), role, regionId);
+            self.sendBroadcast(token, uniqueChatIds, fullText);
+        } catch (RuntimeException e) {
+            broadcastInProgress.set(false);
+            throw e;
+        }
     }
 
     /** Fire-and-forget. Paced at ~28 msg/s to stay under Telegram's per-bot rate limit. */
     @Async
     public void sendBroadcast(String token, List<Long> chatIds, String text) {
-        for (Long chatId : chatIds) {
-            try {
-                sendToAnyBot(chatId, text);
-                Thread.sleep(35);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            } catch (Exception e) {
-                log.error("Telegram broadcast: chatId={} ga yuborib bo'lmadi", chatId, e);
+        int sent = 0;
+        int failed = 0;
+        try {
+            for (Long chatId : chatIds) {
+                try {
+                    if (sendToAnyBot(chatId, text)) {
+                        sent++;
+                    } else {
+                        failed++;
+                    }
+                    Thread.sleep(35);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    log.warn("Telegram broadcast to'xtatildi: sent={} failed={} total={}", sent, failed, chatIds.size());
+                    return;
+                } catch (Exception e) {
+                    failed++;
+                    log.error("Telegram broadcast: chatId={} ga yuborib bo'lmadi", chatId, e);
+                }
             }
+            log.info("Telegram broadcast yakunlandi: sent={} failed={} total={}", sent, failed, chatIds.size());
+        } finally {
+            broadcastInProgress.set(false);
         }
     }
 
@@ -173,7 +240,9 @@ public class TelegramService {
 
     @Transactional
     public Optional<LinkedUser> handleWebhookUpdate(String botKey, String presentedSecret, TelegramUpdate update) {
-        String token = appSettingsService.resolveTokenForBot(botKey);
+        String token = (botKey == null || botKey.isBlank())
+                ? appSettingsService.getTelegramBotToken()
+                : appSettingsService.resolveTokenForBot(botKey);
         if (token == null || !appSettingsService.matchesWebhookSecret(presentedSecret)) {
             return Optional.empty();
         }
@@ -181,6 +250,7 @@ public class TelegramService {
             return Optional.empty();
         }
         long chatId = update.message().chat().id();
+        rememberPreferredToken(chatId, token);
 
         if (update.message().contact() != null) {
             Long senderId = update.message().from() == null ? null : update.message().from().id();

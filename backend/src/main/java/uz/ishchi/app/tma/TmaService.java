@@ -131,8 +131,9 @@ public class TmaService {
      */
     @Transactional
     public AuthResponse authenticate(TmaAuthRequest request) {
-        String token = appSettingsService.getTelegramBotToken();
-        if (token == null || !verifyTelegramInitData(request.initData(), token)) {
+        boolean verified = appSettingsService.getAllBotTokens().stream()
+                .anyMatch(token -> verifyTelegramInitData(request.initData(), token));
+        if (!verified) {
             throw ApiException.unauthorized("Telegram ma'lumotlari haqiqiy emas yoki eskirgan");
         }
 

@@ -6,7 +6,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record TelegramUpdate(Message message) {
+public record TelegramUpdate(@JsonProperty("update_id") Long updateId, Message message) {
+
+    public TelegramUpdate(Message message) {
+        this(null, message);
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Message(Chat chat, From from, String text, Contact contact, List<PhotoSize> photo) {

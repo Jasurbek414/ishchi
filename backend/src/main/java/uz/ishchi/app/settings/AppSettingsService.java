@@ -81,7 +81,7 @@ public class AppSettingsService {
                 settings.setTelegramBotUsername(identity.username());
                 String secret = generateWebhookSecret();
                 settings.setTelegramWebhookSecret(secret);
-                boolean webhookOk = telegramClient.setWebhook(telegramBotToken, webhookUrl(), secret);
+                boolean webhookOk = telegramClient.setWebhook(telegramBotToken, primaryWebhookUrl(identity.username()), secret);
                 if (!webhookOk) {
                     throw ApiException.badRequest("Bot tokeni to'g'ri, lekin webhook o'rnatilmadi. Qaytadan urinib ko'ring");
                 }
@@ -110,7 +110,10 @@ public class AppSettingsService {
     }
 
     public String resolveTokenForBot(String botKey) {
-        if (botKey != null && (botKey.equalsIgnoreCase("uzbishchi_bot") || botKey.equalsIgnoreCase("uzbishchi"))) {
+        if (botKey != null && (botKey.equalsIgnoreCase("uzbishchi_bot")
+                || botKey.equalsIgnoreCase("uzbishchi")
+                || (secondaryBotUsername != null && !secondaryBotUsername.isBlank()
+                    && botKey.equalsIgnoreCase(secondaryBotUsername)))) {
             if (secondaryBotToken != null && !secondaryBotToken.isBlank()) {
                 return secondaryBotToken;
             }
@@ -145,6 +148,11 @@ public class AppSettingsService {
         return baseUrl + "/api/telegram/webhook";
     }
 
+    private String primaryWebhookUrl(String username) {
+        String key = (username != null && !username.isBlank()) ? username : "ishchi_app";
+        return baseUrl + "/api/telegram/webhook/" + key;
+    }
+
     /**
      * Checks the secret Telegram echoes back in {@code X-Telegram-Bot-Api-Secret-Token}. Compared
      * in constant time so a mismatch cannot be narrowed down by timing.
@@ -174,7 +182,13 @@ public class AppSettingsService {
         String tmaUrl = (baseUrl.endsWith("/") ? baseUrl : baseUrl + "/") + "tma/";
 
         if (primaryToken != null && !primaryToken.isBlank()) {
-            String primaryUrl = baseUrl + "/api/telegram/webhook/ishchi_app_bot";
+            TelegramClient.BotIdentity identity = telegramClient.getMe(primaryToken);
+            if (identity.ok() && !identity.username().equals(settings.getTelegramBotUsername())) {
+                log.info("Telegram primary bot username yangilandi: {} -> {}",
+                        settings.getTelegramBotUsername(), identity.username());
+                settings.setTelegramBotUsername(identity.username());
+            }
+            String primaryUrl = primaryWebhookUrl(settings.getTelegramBotUsername());
             if (!telegramClient.setWebhook(primaryToken, primaryUrl, secret)) {
                 log.warn("Telegram primary webhook'ni o'rnatib bo'lmadi ({}) — admin panelda bot tokenini qayta saqlang",
                         primaryUrl);
@@ -183,7 +197,9 @@ public class AppSettingsService {
         }
 
         if (secondaryBotToken != null && !secondaryBotToken.isBlank() && !secondaryBotToken.equals(primaryToken)) {
-            String secondaryUrl = baseUrl + "/api/telegram/webhook/Uzbishchi_bot";
+            String secKey = (secondaryBotUsername != null && !secondaryBotUsername.isBlank())
+                    ? secondaryBotUsername : "Uzbishchi_bot";
+            String secondaryUrl = baseUrl + "/api/telegram/webhook/" + secKey;
             if (!telegramClient.setWebhook(secondaryBotToken, secondaryUrl, secret)) {
                 log.warn("Secondary Telegram webhook'ni o'rnatib bo'lmadi ({})", secondaryUrl);
             }

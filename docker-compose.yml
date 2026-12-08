@@ -52,6 +52,8 @@ services:
       # which silently points a different deployment's bot at the wrong host.
       APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL is required}
       FIREBASE_CREDENTIALS_PATH: ${FIREBASE_CREDENTIALS_PATH:-/app/secrets/firebase-service-account.json}
+      SECONDARY_TELEGRAM_BOT_TOKEN: ${SECONDARY_TELEGRAM_BOT_TOKEN:-}
+      SECONDARY_TELEGRAM_BOT_USERNAME: ${SECONDARY_TELEGRAM_BOT_USERNAME:-Uzbishchi_bot}
       TZ: Asia/Tashkent
     volumes:
       - ishchi_uploads:/app/uploads
