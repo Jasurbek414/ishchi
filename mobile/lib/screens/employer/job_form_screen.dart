@@ -1,26 +1,22 @@
-import 'dart:io';
-
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
-import '../../core/api_config.dart';
 import '../../core/api_exception.dart';
-import '../../core/formatters.dart';
 import '../../l10n/l10n_x.dart';
 import '../../models/enums.dart';
 import '../../models/job.dart';
-import '../../state/app_settings_provider.dart';
 import '../../state/core_providers.dart';
 import '../../state/job_providers.dart';
+import '../../state/profile_provider.dart';
 import '../../state/wallet_provider.dart';
-import '../../widgets/profession_dropdown.dart';
-import '../../widgets/region_district_selector.dart';
-import '../../widgets/price_guidance_hint.dart';
-import '../../widgets/map/location_preview.dart';
+import '../../widgets/job_form/job_form_common.dart';
+import '../../widgets/job_form/job_step_details.dart';
+import '../../widgets/job_form/job_step_review.dart';
+import '../../widgets/job_form/job_step_terms.dart';
 
 class JobFormScreen extends ConsumerStatefulWidget {
   const JobFormScreen({super.key, this.jobId});
@@ -32,13 +28,16 @@ class JobFormScreen extends ConsumerStatefulWidget {
 }
 
 class _JobFormScreenState extends ConsumerState<JobFormScreen> {
-  final _formKey = GlobalKey<FormState>();
+  static const _extraMarker = "\n\nQo'shimcha shartlar:\n";
+
+  final _scrollController = ScrollController();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _paymentController = TextEditingController();
-  final _workersNeededController = TextEditingController(text: '1');
-  final _durationValueController = TextEditingController();
+  final _durationValueController = TextEditingController(text: '1');
+  final _extraConditionsController = TextEditingController();
 
+  int _currentStep = 0; // 0=Ma'lumotlar, 1=Shartlar, 2=Ko'rib chiqish
   int? _professionId;
   int? _regionId;
   int? _districtId;
@@ -47,16 +46,19 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
   DurationUnit _durationUnit = DurationUnit.day;
   DateTime? _startDate;
   LatLng? _location;
+  int _workersNeeded = 1;
   bool _urgent = false;
+  bool _autoFilledDurationFromDaily = true;
 
   bool _loaded = false;
   bool _saving = false;
+  bool _uploadingImages = false;
   String? _error;
+  int? _createdJobId; // prevents duplicate creation/charge if image upload fails and user retries
 
   final List<JobImage> _existingImages = [];
   final List<XFile> _pendingImages = [];
   final Set<int> _removingImageIds = {};
-  bool _uploadingImages = false;
   String _paymentMethod = 'STARS';
 
   bool get _isEdit => widget.jobId != null;
@@ -67,6 +69,11 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
     if (_isEdit) {
       _loadExisting();
     } else {
+      final profile = ref.read(profileProvider).valueOrNull;
+      if (profile != null) {
+        _regionId = profile.regionId;
+        _districtId = profile.districtId;
+      }
       _loaded = true;
     }
   }
@@ -75,9 +82,20 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
     try {
       final job = await ref.read(jobRepositoryProvider).getById(widget.jobId!);
       _titleController.text = job.title;
-      _descriptionController.text = job.description;
-      _paymentController.text = job.payment.toString();
-      _workersNeededController.text = job.workersNeeded.toString();
+      final splitIdx = job.description.indexOf(_extraMarker);
+      if (splitIdx >= 0) {
+        _descriptionController.text = job.description.substring(0, splitIdx);
+        _extraConditionsController.text = job.description.substring(splitIdx + _extraMarker.length);
+      } else {
+        _descriptionController.text = job.description;
+      }
+
+      if (job.payment % 1 == 0) {
+        _paymentController.text = formatDigitsWithSpaces('${job.payment.round()}');
+      } else {
+        _paymentController.text = job.payment.toString();
+      }
+      _workersNeeded = job.workersNeeded.clamp(1, 50);
       _professionId = job.professionId;
       _regionId = job.regionId;
       _districtId = job.districtId;
@@ -86,6 +104,7 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
       _jobType = job.jobType;
       _startDate = job.startDate;
       _durationValueController.text = job.durationValue?.toString() ?? '';
+      _autoFilledDurationFromDaily = false;
       _durationUnit = job.durationUnit ?? DurationUnit.day;
       if (job.latitude != null && job.longitude != null) {
         _location = LatLng(job.latitude!, job.longitude!);
@@ -94,7 +113,7 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
         ..clear()
         ..addAll(job.images);
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      _error = e.message;
     } finally {
       if (mounted) setState(() => _loaded = true);
     }
@@ -102,22 +121,142 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _titleController.dispose();
     _descriptionController.dispose();
     _paymentController.dispose();
-    _workersNeededController.dispose();
     _durationValueController.dispose();
+    _extraConditionsController.dispose();
     super.dispose();
   }
 
-  Future<void> _pickImages() async {
-    final picked = await ImagePicker().pickMultiImage(imageQuality: 85);
-    if (picked.isEmpty) return;
-    setState(() => _pendingImages.addAll(picked));
+  void _scrollToTop() {
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
-  void _removePendingImage(XFile file) {
-    setState(() => _pendingImages.remove(file));
+  void _goToStep(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _error = null;
+      _currentStep = step;
+    });
+    _scrollToTop();
+  }
+
+  bool _validateStep1() {
+    final title = _titleController.text.trim();
+    final desc = _descriptionController.text.trim();
+    if (title.length < 3) {
+      setState(() => _error = "Ish nomini kamida 3 ta harf bilan kiriting");
+      _scrollToTop();
+      return false;
+    }
+    if (desc.length < 10) {
+      setState(() => _error = "Ish tavsifini kamida 10 ta belgi bilan batafsil yozing");
+      _scrollToTop();
+      return false;
+    }
+    if (_professionId == null) {
+      setState(() => _error = "Kasb (toifa) ni tanlang");
+      _scrollToTop();
+      return false;
+    }
+    if (_regionId == null || _districtId == null) {
+      setState(() => _error = "Viloyat va tuman/shaharni tanlang");
+      _scrollToTop();
+      return false;
+    }
+    return true;
+  }
+
+  bool _validateStep2() {
+    final payment = parseFormattedAmount(_paymentController.text);
+    if (payment == null || payment <= 0) {
+      setState(() => _error = "To'lov miqdorini 0 dan katta kiriting");
+      _scrollToTop();
+      return false;
+    }
+    final durText = _durationValueController.text.trim();
+    if (durText.isNotEmpty) {
+      final durVal = int.tryParse(durText);
+      if (durVal == null || durVal < 1) {
+        setState(() => _error = "Davomiylik kamida 1 bo'lishi kerak");
+        _scrollToTop();
+        return false;
+      }
+    }
+    if (_workersNeeded < 1) {
+      setState(() => _error = "Kerakli ishchilar soni kamida 1 bo'lishi kerak");
+      _scrollToTop();
+      return false;
+    }
+    return true;
+  }
+
+  void _handleNext() {
+    FocusScope.of(context).unfocus();
+    if (_currentStep == 0) {
+      if (_validateStep1()) _goToStep(1);
+    } else if (_currentStep == 1) {
+      if (_validateStep2()) _goToStep(2);
+    } else {
+      _submit();
+    }
+  }
+
+  void _handleBack() {
+    FocusScope.of(context).unfocus();
+    if (_currentStep > 0) {
+      _goToStep(_currentStep - 1);
+    } else {
+      context.pop();
+    }
+  }
+
+  void _handleJobTypeChanged(JobType type) {
+    setState(() {
+      _jobType = type;
+      if (type == JobType.daily) {
+        _durationUnit = DurationUnit.day;
+        if (_durationValueController.text.trim().isEmpty) {
+          _durationValueController.text = '1';
+          _autoFilledDurationFromDaily = true;
+        }
+      } else if (type == JobType.temporary) {
+        if (_autoFilledDurationFromDaily && _durationValueController.text.trim() == '1') {
+          _durationValueController.clear();
+          _autoFilledDurationFromDaily = false;
+        }
+        _durationUnit = DurationUnit.day;
+      } else {
+        if (_autoFilledDurationFromDaily && _durationValueController.text.trim() == '1') {
+          _durationValueController.clear();
+          _autoFilledDurationFromDaily = false;
+        }
+        _durationUnit = DurationUnit.month;
+      }
+    });
+  }
+
+  Future<void> _pickImages() async {
+    final remaining = JobStepDetails.maxPhotos - (_existingImages.length + _pendingImages.length);
+    if (remaining <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Maksimum ${JobStepDetails.maxPhotos} ta rasm yuklash mumkin")),
+      );
+      return;
+    }
+    final picked = await ImagePicker().pickMultiImage(imageQuality: 85);
+    if (picked.isEmpty) return;
+    setState(() {
+      _pendingImages.addAll(picked.take(remaining));
+    });
   }
 
   Future<void> _removeExistingImage(JobImage image) async {
@@ -132,30 +271,43 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
     }
   }
 
-
   Future<void> _pickStartDate() async {
+    final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: _startDate ?? DateTime.now(),
-      firstDate: DateTime.now().subtract(const Duration(days: 1)),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: _startDate ?? now,
+      firstDate: now.subtract(const Duration(days: 1)),
+      lastDate: now.add(const Duration(days: 365)),
     );
     if (picked != null) setState(() => _startDate = picked);
   }
 
+  String _combinedDescription() {
+    final base = _descriptionController.text.trim();
+    final extra = _extraConditionsController.text.trim();
+    if (extra.isEmpty) return base;
+    final full = '$base$_extraMarker$extra';
+    return full.length <= 4000 ? full : full.substring(0, 4000);
+  }
+
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_professionId == null || _regionId == null || _districtId == null) {
-      setState(() => _error = context.l10n.selectProfessionRegionDistrictError);
+    if (!_validateStep1()) {
+      _goToStep(0);
       return;
     }
+    if (!_validateStep2()) {
+      _goToStep(1);
+      return;
+    }
+
     setState(() {
       _saving = true;
       _error = null;
     });
-    final payment = num.tryParse(_paymentController.text.trim()) ?? 0;
-    final workersNeeded = int.tryParse(_workersNeededController.text.trim()) ?? 1;
-    final durationValue = int.tryParse(_durationValueController.text.trim());
+
+    final payment = parseFormattedAmount(_paymentController.text)!;
+    final durVal = int.tryParse(_durationValueController.text.trim());
+    final description = _combinedDescription();
 
     try {
       final repo = ref.read(jobRepositoryProvider);
@@ -165,7 +317,7 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
         await repo.update(
           jobId,
           title: _titleController.text.trim(),
-          description: _descriptionController.text.trim(),
+          description: description,
           professionId: _professionId,
           regionId: _regionId,
           districtId: _districtId,
@@ -173,17 +325,20 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
           paymentType: _paymentType,
           urgent: _urgent,
           jobType: _jobType,
-          workersNeeded: workersNeeded,
+          workersNeeded: _workersNeeded,
           startDate: _startDate,
-          durationValue: durationValue,
-          durationUnit: durationValue != null ? _durationUnit : null,
+          durationValue: durVal,
+          durationUnit: durVal != null ? _durationUnit : null,
           latitude: _location?.latitude,
           longitude: _location?.longitude,
         );
+      } else if (_createdJobId != null) {
+        // Idempotent retry if only image upload failed previously
+        jobId = _createdJobId!;
       } else {
         final created = await repo.create(
           title: _titleController.text.trim(),
-          description: _descriptionController.text.trim(),
+          description: description,
           professionId: _professionId!,
           regionId: _regionId!,
           districtId: _districtId!,
@@ -191,15 +346,16 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
           paymentType: _paymentType,
           urgent: _urgent,
           jobType: _jobType,
-          workersNeeded: workersNeeded,
+          workersNeeded: _workersNeeded,
           startDate: _startDate,
-          durationValue: durationValue,
-          durationUnit: durationValue != null ? _durationUnit : null,
+          durationValue: durVal,
+          durationUnit: durVal != null ? _durationUnit : null,
           latitude: _location?.latitude,
           longitude: _location?.longitude,
           paymentMethod: _paymentMethod,
         );
         jobId = created.id;
+        _createdJobId = jobId;
         ref.invalidate(walletProvider);
         ref.invalidate(walletTransactionsProvider);
         ref.invalidate(starTransactionsProvider);
@@ -208,13 +364,21 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
       if (_pendingImages.isNotEmpty) {
         setState(() => _uploadingImages = true);
         await repo.uploadImages(jobId, _pendingImages.map((f) => f.path).toList());
+        _pendingImages.clear();
       }
 
       for (final s in [null, ...JobStatus.values]) {
         ref.invalidate(myJobsProvider(s));
       }
       ref.invalidate(jobDetailProvider(jobId));
-      if (mounted) context.pop();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_isEdit ? "Buyurtma yangilandi" : "Buyurtma muvaffaqiyatli joylandi!"),
+          ),
+        );
+        context.pop();
+      }
     } on ApiException catch (e) {
       if (e.errorCode == 'INSUFFICIENT_BALANCE' && mounted) {
         showDialog<void>(
@@ -223,7 +387,10 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
             title: Text(context.l10n.insufficientBalanceTitle),
             content: Text(e.message),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(context.l10n.commonClose)),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(context.l10n.commonClose),
+              ),
               FilledButton(
                 onPressed: () {
                   Navigator.pop(dialogContext);
@@ -235,8 +402,14 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
           ),
         );
       } else {
-        setState(() => _error = e.message);
+        setState(() {
+          _error = _createdJobId != null
+              ? "Buyurtma joylandi, lekin rasmlarni yuklashda xatolik: ${e.message}. Qayta urinib ko'ring."
+              : e.message;
+        });
       }
+    } catch (e) {
+      setState(() => _error = '$e');
     } finally {
       if (mounted) {
         setState(() {
@@ -247,324 +420,274 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
     }
   }
 
+  void _showHelpDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Buyurtma berish yo'riqnomasi"),
+        content: const Text(
+          "1-bosqich: Ish nomi, batafsil tavsif, kasb, hudud va xohlasangiz xarita hamda rasmlarni kiriting.\n\n"
+          "2-bosqich: Ish turi (bir kunlik, bir necha kunlik yoki doimiy), to'lov turi, narx va ishchilar sonini belgilang.\n\n"
+          "3-bosqich: Barcha ma'lumotlarni tekshirib, e'lonni joylang.",
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kJobFormBlue),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Tushunarli'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     if (!_loaded) {
-      final cs = Theme.of(context).colorScheme;
-      return Scaffold(body: Center(child: CircularProgressIndicator(color: cs.primary)));
+      return Scaffold(
+        backgroundColor: isDark ? const Color(0xFF0F131A) : kJobFormBgLight,
+        body: const Center(child: CircularProgressIndicator(color: kJobFormBlue)),
+      );
     }
 
-    final cs = Theme.of(context).colorScheme;
+    final paymentNum = parseFormattedAmount(_paymentController.text) ?? 0;
+    final durVal = int.tryParse(_durationValueController.text.trim());
 
-    return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? context.l10n.editJobTitle : context.l10n.newJobTitle)),
-      body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, 32 + MediaQuery.paddingOf(context).bottom),
-            children: [
-              TextFormField(
-                controller: _titleController,
-                decoration: InputDecoration(labelText: context.l10n.jobTitleFieldLabel),
-                validator: (v) => (v == null || v.trim().isEmpty) ? context.l10n.requiredFieldError : null,
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _descriptionController,
-                maxLines: 4,
-                decoration: InputDecoration(labelText: context.l10n.jobDescriptionFieldLabel),
-                validator: (v) => (v == null || v.trim().isEmpty) ? context.l10n.requiredFieldError : null,
-              ),
-              const SizedBox(height: 14),
-              ProfessionDropdown(value: _professionId, onChanged: (v) => setState(() => _professionId = v)),
-              const SizedBox(height: 14),
-              RegionDistrictSelector(
-                regionId: _regionId,
-                districtId: _districtId,
-                onChanged: (r, d) => setState(() {
-                  _regionId = r;
-                  _districtId = d;
-                }),
-              ),
-              const SizedBox(height: 14),
-              LocationField(
-                label: context.l10n.workLocationOnMapLabel,
-                value: _location,
-                onChanged: (point) => setState(() => _location = point),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _paymentController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: context.l10n.paymentSomFieldLabel),
-                      validator: (v) => (v == null || num.tryParse(v.trim()) == null) ? context.l10n.enterValidNumberError : null,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButtonFormField<PaymentType>(
-                      value: _paymentType,
-                      isExpanded: true,
-                      decoration: InputDecoration(labelText: context.l10n.paymentTypeFieldLabel),
-                      items: PaymentType.values
-                          .map((t) => DropdownMenuItem(value: t, child: Text(t.label(context), overflow: TextOverflow.ellipsis)))
-                          .toList(),
-                      onChanged: (v) => setState(() => _paymentType = v ?? _paymentType),
-                    ),
-                  ),
-                ],
-              ),
-              // Shown right under the payment field, where the number is being decided.
-              PriceGuidanceHint(
-                professionId: _professionId,
-                regionId: _regionId,
-                paymentType: _paymentType,
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<JobType>(
-                value: _jobType,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: context.l10n.jobTypeLabel),
-                items: JobType.values.map((t) => DropdownMenuItem(value: t, child: Text(t.label(context)))).toList(),
-                onChanged: (v) => setState(() => _jobType = v ?? _jobType),
-              ),
-              const SizedBox(height: 4),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _urgent,
-                onChanged: (value) => setState(() => _urgent = value),
-                title: Text(context.l10n.urgentFieldLabel, style: const TextStyle(fontSize: 14.5)),
-                secondary: const Icon(Icons.bolt_rounded),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _workersNeededController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: context.l10n.workersNeededFieldLabel),
-              ),
-              const SizedBox(height: 14),
-              InkWell(
-                onTap: _pickStartDate,
-                child: InputDecorator(
-                  decoration: InputDecoration(labelText: context.l10n.jobStartDateFieldLabel),
-                  child: Text(_startDate == null
-                      ? context.l10n.commonNotSelected
-                      : '${_startDate!.day.toString().padLeft(2, '0')}.${_startDate!.month.toString().padLeft(2, '0')}.${_startDate!.year}'),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _durationValueController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: context.l10n.durationOptionalFieldLabel),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButtonFormField<DurationUnit>(
-                      value: _durationUnit,
-                      isExpanded: true,
-                      decoration: InputDecoration(labelText: context.l10n.unitFieldLabel),
-                      items: DurationUnit.values.map((u) => DropdownMenuItem(value: u, child: Text(u.label(context)))).toList(),
-                      onChanged: (v) => setState(() => _durationUnit = v ?? _durationUnit),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(context.l10n.photosOptionalLabel, style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 8),
-              _buildImagesPicker(cs),
-              if (!_isEdit) ..._buildPostingFeeNotice(context, cs),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: TextStyle(color: cs.error)),
-              ],
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: _saving ? null : _submit,
-                child: _saving
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
-                          if (_uploadingImages) ...[
-                            const SizedBox(width: 10),
-                            Text(context.l10n.uploadingPhotosStatus, style: const TextStyle(color: Colors.white)),
-                          ],
-                        ],
-                      )
-                    : Text(_isEdit ? context.l10n.saveAction : context.l10n.publishJobAction),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _buildPostingFeeNotice(BuildContext context, ColorScheme cs) {
-    final settings = ref.watch(appSettingsProvider).valueOrNull;
-    if (settings == null || !settings.walletEnabled || !settings.jobPostingFeeEnabled) return const [];
-    final hasMoney = settings.jobPostingFee > 0;
-    final hasStars = settings.starsEnabled && settings.allowStarPayment && settings.jobPostingFeeStars > 0;
-    if (!hasMoney && !hasStars) return const [];
-    final effective = hasStars && (_paymentMethod == 'STARS' || !hasMoney) ? 'STARS' : 'MONEY';
-    return [
-      const SizedBox(height: 14),
-      Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: cs.primaryContainer.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return PopScope(
+      canPop: _currentStep == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _currentStep > 0) {
+          _goToStep(_currentStep - 1);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: isDark ? const Color(0xFF0F131A) : kJobFormBgLight,
+        body: Column(
           children: [
-            Row(
-              children: [
-                Icon(Icons.info_outline, color: cs.primary, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    effective == 'STARS'
-                        ? "Buyurtma joylashtirish narxi: ${settings.jobPostingFeeStars} ★"
-                        : context.l10n.jobPostingFeeNotice(Formatters.money(context, settings.jobPostingFee)),
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13, height: 1.4),
+            JobFormStepperHeader(
+              currentStep: _currentStep,
+              isEdit: _isEdit,
+              onBack: _handleBack,
+              onHelpTap: _showHelpDialog,
+              onStepTap: (target) {
+                if (target < _currentStep) {
+                  _goToStep(target);
+                } else if (target == 1 && _currentStep == 0 && _validateStep1()) {
+                  _goToStep(1);
+                }
+              },
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_error != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.errorContainer.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              PhosphorIconsRegular.warningCircle,
+                              size: 19,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _error!,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (_currentStep == 0)
+                      JobStepDetails(
+                        titleController: _titleController,
+                        descriptionController: _descriptionController,
+                        professionId: _professionId,
+                        regionId: _regionId,
+                        districtId: _districtId,
+                        location: _location,
+                        existingImages: _existingImages,
+                        pendingImages: _pendingImages,
+                        removingImageIds: _removingImageIds,
+                        onProfessionChanged: (v) => setState(() => _professionId = v),
+                        onLocationRegionDistrictChanged: (r, d) => setState(() {
+                          _regionId = r;
+                          _districtId = d;
+                        }),
+                        onMapLocationChanged: (p) => setState(() => _location = p),
+                        onPickImages: _pickImages,
+                        onRemoveExistingImage: _removeExistingImage,
+                        onRemovePendingImage: (f) => setState(() => _pendingImages.remove(f)),
+                      )
+                    else if (_currentStep == 1)
+                      JobStepTerms(
+                        jobType: _jobType,
+                        paymentType: _paymentType,
+                        durationUnit: _durationUnit,
+                        durationValueController: _durationValueController,
+                        paymentController: _paymentController,
+                        extraConditionsController: _extraConditionsController,
+                        startDate: _startDate,
+                        workersNeeded: _workersNeeded,
+                        urgent: _urgent,
+                        professionId: _professionId,
+                        regionId: _regionId,
+                        onJobTypeChanged: _handleJobTypeChanged,
+                        onPaymentTypeChanged: (v) => setState(() => _paymentType = v),
+                        onDurationUnitChanged: (v) => setState(() => _durationUnit = v),
+                        onPickStartDate: _pickStartDate,
+                        onClearStartDate: () => setState(() => _startDate = null),
+                        onWorkersChanged: (n) => setState(() => _workersNeeded = n),
+                        onUrgentChanged: (v) => setState(() => _urgent = v),
+                      )
+                    else
+                      JobStepReview(
+                        isEdit: _isEdit,
+                        title: _titleController.text.trim(),
+                        description: _descriptionController.text.trim(),
+                        extraConditions: _extraConditionsController.text,
+                        professionId: _professionId,
+                        regionId: _regionId,
+                        districtId: _districtId,
+                        location: _location,
+                        jobType: _jobType,
+                        paymentType: _paymentType,
+                        paymentAmount: paymentNum,
+                        durationValue: durVal,
+                        durationUnit: _durationUnit,
+                        startDate: _startDate,
+                        workersNeeded: _workersNeeded,
+                        urgent: _urgent,
+                        existingImages: _existingImages,
+                        pendingImages: _pendingImages,
+                        paymentMethod: _paymentMethod,
+                        onPaymentMethodChanged: (m) => setState(() => _paymentMethod = m),
+                        onEditStep: _goToStep,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            // Pinned bottom navigation bar (always safely above system buttons)
+            Container(
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF141820) : Colors.white,
+                border: Border(
+                  top: BorderSide(
+                    color: isDark ? Colors.white10 : const Color(0xFFE7EDF6),
                   ),
                 ),
-              ],
-            ),
-            if (hasMoney && hasStars) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: Text('${settings.jobPostingFeeStars} ★'),
-                    selected: effective == 'STARS',
-                    onSelected: (_) => setState(() => _paymentMethod = 'STARS'),
-                  ),
-                  ChoiceChip(
-                    label: Text(Formatters.money(context, settings.jobPostingFee)),
-                    selected: effective == 'MONEY',
-                    onSelected: (_) => setState(() => _paymentMethod = 'MONEY'),
-                  ),
-                ],
               ),
-            ],
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: 50,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: kJobFormBlue,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: _saving ? null : _handleNext,
+                        child: _saving
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  ),
+                                  if (_uploadingImages) ...[
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      context.l10n.uploadingPhotosStatus,
+                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                    ),
+                                  ],
+                                ],
+                              )
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_currentStep == 2) ...[
+                                    const Icon(PhosphorIconsFill.paperPlaneTilt, size: 18),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      _isEdit
+                                          ? "O'zgarishlarni saqlash"
+                                          : (_createdJobId != null
+                                              ? "Rasmlarni qayta yuklash"
+                                              : "E'lonni joylashtirish"),
+                                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                                    ),
+                                  ] else ...[
+                                    const Text(
+                                      'Davom etish',
+                                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Icon(Icons.arrow_forward_rounded, size: 18),
+                                  ],
+                                ],
+                              ),
+                      ),
+                    ),
+                    if (_currentStep > 0) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 46,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: isDark
+                                ? Colors.white.withValues(alpha: 0.04)
+                                : const Color(0xFFF3F6FB),
+                            foregroundColor: kJobFormBlue,
+                            side: BorderSide(
+                              color: isDark ? Colors.white12 : const Color(0xFFDBE4F2),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: _saving ? null : _handleBack,
+                          icon: const Icon(Icons.arrow_back_rounded, size: 17),
+                          label: const Text(
+                            'Orqaga',
+                            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
-      ),
-    ];
-  }
-
-  Widget _buildImagesPicker(ColorScheme cs) {
-    return SizedBox(
-      height: 96,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          for (final image in _existingImages)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: _ImageThumb(
-                image: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: CachedNetworkImage(
-                    imageUrl: ApiConfig.resolveMediaUrl(image.url),
-                    width: 88,
-                    height: 88,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                loading: _removingImageIds.contains(image.id),
-                onRemove: () => _removeExistingImage(image),
-              ),
-            ),
-          for (final file in _pendingImages)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: _ImageThumb(
-                image: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.file(File(file.path), width: 88, height: 88, fit: BoxFit.cover),
-                ),
-                onRemove: () => _removePendingImage(file),
-              ),
-            ),
-          GestureDetector(
-            onTap: _pickImages,
-            child: Container(
-              width: 88,
-              height: 88,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cs.outlineVariant),
-              ),
-              child: Icon(Icons.add_photo_alternate_outlined, color: cs.primary, size: 32),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ImageThumb extends StatelessWidget {
-  const _ImageThumb({required this.image, required this.onRemove, this.loading = false});
-
-  final Widget image;
-  final VoidCallback onRemove;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 88,
-      height: 88,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          image,
-          if (loading)
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: Colors.black.withValues(alpha: 0.4),
-                ),
-                child: const Center(
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                  ),
-                ),
-              ),
-            )
-          else
-            Positioned(
-              top: -6,
-              right: -6,
-              child: GestureDetector(
-                onTap: onRemove,
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(color: Colors.black87, shape: BoxShape.circle),
-                  child: const Icon(Icons.close, color: Colors.white, size: 16),
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }
