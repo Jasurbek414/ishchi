@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -21,9 +22,20 @@ class MessagesScreen extends ConsumerStatefulWidget {
 }
 
 class _MessagesScreenState extends ConsumerState<MessagesScreen> {
+  static const double _searchPullThreshold = 42.0;
+  static const double _archivePullThreshold = 96.0;
+
   final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
+  final _scrollController = ScrollController();
+
   int _tabIndex = 0; // 0=Hammasi, 1=Buyurtmalar, 2=Xizmatlar, 3=Arxiv
   bool _onlyUnread = false;
+  bool _searchVisible = false;
+  bool _pointerDown = false;
+  double _pullDistance = 0;
+  int _pullStage = 0; // 0=idle, 1=open search, 2=open archive
+
   List<ChatContact> _globalMatches = const [];
   bool _searchingGlobal = false;
   int _globalSearchSeq = 0;
@@ -31,7 +43,98 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocusNode.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  void _hideSearchBar() {
+    _searchFocusNode.unfocus();
+    _searchController.clear();
+    _globalSearchSeq++;
+    setState(() {
+      _searchVisible = false;
+      _onlyUnread = false;
+      _globalMatches = const [];
+      _searchingGlobal = false;
+    });
+  }
+
+  void _finishPullGesture() {
+    if (!_pointerDown) return;
+    _pointerDown = false;
+    final stage = _pullStage;
+    final pulled = _pullDistance;
+    if (pulled == 0 && stage == 0) return;
+
+    if (stage == 2 || pulled >= _archivePullThreshold) {
+      ref.read(chatThreadsProvider.notifier).refresh();
+      setState(() {
+        _tabIndex = 3;
+        _pullDistance = 0;
+        _pullStage = 0;
+      });
+      return;
+    }
+
+    if (stage == 1 || pulled >= _searchPullThreshold) {
+      ref.read(chatThreadsProvider.notifier).refresh();
+      setState(() {
+        _searchVisible = true;
+        _pullDistance = 0;
+        _pullStage = 0;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocusNode.requestFocus();
+      });
+      return;
+    }
+
+    setState(() {
+      _pullDistance = 0;
+      _pullStage = 0;
+    });
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollUpdateNotification) {
+      final pixels = notification.metrics.pixels;
+      if (_pointerDown && pixels < 0) {
+        final pull = (-pixels).clamp(0.0, 160.0);
+        final nextStage = pull >= _archivePullThreshold
+            ? 2
+            : (pull >= _searchPullThreshold ? 1 : 0);
+        if (nextStage != _pullStage) {
+          if (nextStage == 1) HapticFeedback.selectionClick();
+          if (nextStage == 2) HapticFeedback.mediumImpact();
+        }
+        setState(() {
+          _pullDistance = pull;
+          _pullStage = nextStage;
+        });
+      } else {
+        if (_pullDistance > 0 && !_pointerDown) {
+          setState(() {
+            _pullDistance = 0;
+            _pullStage = 0;
+          });
+        }
+        if (pixels > 28 &&
+            _searchVisible &&
+            _searchController.text.trim().isEmpty &&
+            !_onlyUnread) {
+          _hideSearchBar();
+        }
+      }
+    } else if (notification is ScrollEndNotification) {
+      if (!_pointerDown && (_pullDistance > 0 || _pullStage > 0)) {
+        setState(() {
+          _pullDistance = 0;
+          _pullStage = 0;
+        });
+      }
+    }
+    return false;
   }
 
   void _onSearchQueryChanged(String value) {
@@ -99,6 +202,10 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     final threadsAsync = ref.watch(chatThreadsProvider);
     final unreadTotal = ref.watch(totalUnreadMessagesProvider);
     final query = _searchController.text.trim().toLowerCase();
+    final showSearchSection = _searchVisible || query.isNotEmpty || _onlyUnread;
+    final archivedCount = (threadsAsync.valueOrNull ?? const <ChatThread>[])
+        .where((t) => t.archived)
+        .length;
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0F131A) : Colors.white,
@@ -178,112 +285,129 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               ],
             ),
           ),
-          // Search Bar + Unread Filter Toggle
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1A1F29) : const Color(0xFFF3F6FA),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isDark ? Colors.white10 : const Color(0xFFE5EAF2),
-                      ),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: _onSearchQueryChanged,
-                      decoration: InputDecoration(
-                        hintText: "@nick, telefon, ism yoki buyurtma...",
-                        hintStyle: TextStyle(
-                          fontSize: 13,
-                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
-                        ),
-                        prefixIcon: Icon(
-                          PhosphorIconsRegular.magnifyingGlass,
-                          size: 18,
-                          color: isDark ? Colors.white60 : const Color(0xFF334155),
-                        ),
-                        suffixIcon: query.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.close_rounded, size: 18),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  _onSearchQueryChanged('');
-                                },
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Material(
-                      color: _onlyUnread ? const Color(0xFF0B4DBB) : const Color(0xFF0B4DBB).withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        onTap: () => setState(() => _onlyUnread = !_onlyUnread),
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: _onlyUnread
-                              ? BoxDecoration(
+          // Collapsible Search Bar + Unread Filter Toggle (revealed by pulling down)
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: showSearchSection
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: isDark ? const Color(0xFF1A1F29) : const Color(0xFFF3F6FA),
                                   borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: const Color(0xFF93C5FD), width: 2),
-                                )
-                              : null,
-                          child: Center(
-                            child: Icon(
-                              _onlyUnread ? PhosphorIconsFill.slidersHorizontal : PhosphorIconsRegular.slidersHorizontal,
-                              color: Colors.white,
-                              size: 20,
+                                  border: Border.all(
+                                    color: isDark ? Colors.white10 : const Color(0xFFE5EAF2),
+                                  ),
+                                ),
+                                child: TextField(
+                                  controller: _searchController,
+                                  focusNode: _searchFocusNode,
+                                  onChanged: _onSearchQueryChanged,
+                                  decoration: InputDecoration(
+                                    hintText: "@nick, telefon, ism yoki buyurtma...",
+                                    hintStyle: TextStyle(
+                                      fontSize: 13,
+                                      color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                                    ),
+                                    prefixIcon: Icon(
+                                      PhosphorIconsRegular.magnifyingGlass,
+                                      size: 18,
+                                      color: isDark ? Colors.white60 : const Color(0xFF334155),
+                                    ),
+                                    suffixIcon: IconButton(
+                                      tooltip: query.isNotEmpty ? 'Tozalash' : 'Qidiruvni yopish',
+                                      icon: const Icon(Icons.close_rounded, size: 18),
+                                      onPressed: () {
+                                        if (query.isNotEmpty) {
+                                          _searchController.clear();
+                                          _onSearchQueryChanged('');
+                                        } else {
+                                          _hideSearchBar();
+                                        }
+                                      },
+                                    ),
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    filled: false,
+                                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Material(
+                                  color: _onlyUnread ? const Color(0xFF0B4DBB) : const Color(0xFF0B4DBB).withValues(alpha: 0.92),
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    onTap: () => setState(() => _onlyUnread = !_onlyUnread),
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: _onlyUnread
+                                          ? BoxDecoration(
+                                              borderRadius: BorderRadius.circular(14),
+                                              border: Border.all(color: const Color(0xFF93C5FD), width: 2),
+                                            )
+                                          : null,
+                                      child: Center(
+                                        child: Icon(
+                                          _onlyUnread ? PhosphorIconsFill.slidersHorizontal : PhosphorIconsRegular.slidersHorizontal,
+                                          color: Colors.white,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (_onlyUnread)
+                                  const Positioned(
+                                    right: -2,
+                                    top: -2,
+                                    child: CircleAvatar(radius: 5, backgroundColor: Color(0xFF22C55E)),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_onlyUnread)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: ActionChip(
+                              avatar: const Icon(Icons.mark_chat_unread_outlined, size: 15, color: Color(0xFF0B4DBB)),
+                              label: const Text(
+                                "Faqat o'qilmagan xabarlar  ✕",
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0B4DBB)),
+                              ),
+                              backgroundColor: isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.35) : const Color(0xFFEAF1FE),
+                              side: BorderSide.none,
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              onPressed: () => setState(() => _onlyUnread = false),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    if (_onlyUnread)
-                      const Positioned(
-                        right: -2,
-                        top: -2,
-                        child: CircleAvatar(radius: 5, backgroundColor: Color(0xFF22C55E)),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+                      const SizedBox(height: 6),
+                    ],
+                  )
+                : const SizedBox.shrink(),
           ),
-          if (_onlyUnread)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ActionChip(
-                  avatar: const Icon(Icons.mark_chat_unread_outlined, size: 15, color: Color(0xFF0B4DBB)),
-                  label: const Text(
-                    "Faqat o'qilmagan xabarlar  ✕",
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0B4DBB)),
-                  ),
-                  backgroundColor: isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.35) : const Color(0xFFEAF1FE),
-                  side: BorderSide.none,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  onPressed: () => setState(() => _onlyUnread = false),
-                ),
-              ),
-            ),
-          const SizedBox(height: 8),
           // 4 Category Tabs
           Container(
             decoration: BoxDecoration(
@@ -316,20 +440,36 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                 ),
                 _TabChip(
                   label: 'Arxiv',
+                  badge: archivedCount,
                   selected: _tabIndex == 3,
                   onTap: () => setState(() => _tabIndex = 3),
                 ),
               ],
             ),
           ),
-          // Conversations List
+          // Two-stage pull indicator banner (stage 1: search, stage 2: archive)
+          if (_pullDistance > 6)
+            _PullStageBanner(
+              pullDistance: _pullDistance,
+              stage: _pullStage,
+              searchThreshold: _searchPullThreshold,
+              archiveThreshold: _archivePullThreshold,
+              isDark: isDark,
+            ),
+          // Conversations List (2-stage pull from top)
           Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => ref.read(chatThreadsProvider.notifier).refresh(),
-              child: AsyncView(
-                value: threadsAsync,
-                onRetry: () => ref.read(chatThreadsProvider.notifier).refresh(),
-                data: (threads) {
+            child: Listener(
+              onPointerDown: (_) {
+                _pointerDown = true;
+              },
+              onPointerUp: (_) => _finishPullGesture(),
+              onPointerCancel: (_) => _finishPullGesture(),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _handleScrollNotification,
+                child: AsyncView(
+                  value: threadsAsync,
+                  onRetry: () => ref.read(chatThreadsProvider.notifier).refresh(),
+                  data: (threads) {
                   final filtered = threads.where((t) {
                     if (_tabIndex == 3) {
                       if (!t.archived) return false;
@@ -367,7 +507,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
 
                   if (filtered.isEmpty && extraContacts.isEmpty && !_searchingGlobal) {
                     return ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
+                      controller: _scrollController,
+                      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                       children: [
                         SizedBox(
                           height: MediaQuery.sizeOf(context).height * 0.52,
@@ -441,7 +582,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                   }
 
                   return ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
+                    controller: _scrollController,
+                    physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                     padding: EdgeInsets.fromLTRB(0, 4, 0, 16 + bottomNavClearance(context)),
                     children: [
                       for (int i = 0; i < filtered.length; i++) ...[
@@ -556,8 +698,105 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                 },
               ),
             ),
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PullStageBanner extends StatelessWidget {
+  const _PullStageBanner({
+    required this.pullDistance,
+    required this.stage,
+    required this.searchThreshold,
+    required this.archiveThreshold,
+    required this.isDark,
+  });
+
+  final double pullDistance;
+  final int stage;
+  final double searchThreshold;
+  final double archiveThreshold;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final height = ((pullDistance - 6) * 0.62).clamp(0.0, 56.0);
+    final isArchive = stage == 2;
+    final isSearch = stage == 1;
+
+    final Color bg;
+    final Color fg;
+    final IconData icon;
+    final String label;
+
+    if (isArchive) {
+      bg = const Color(0xFF0B4DBB);
+      fg = Colors.white;
+      icon = PhosphorIconsFill.archive;
+      label = "Arxiv chatlarni ochish!";
+    } else if (isSearch) {
+      bg = isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.45) : const Color(0xFFE6EEFD);
+      fg = isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB);
+      icon = PhosphorIconsRegular.magnifyingGlass;
+      label = "Qidiruv (arxiv uchun qattiqroq torting)";
+    } else {
+      bg = isDark ? const Color(0xFF1A1F29) : const Color(0xFFF3F6FA);
+      fg = isDark ? Colors.white70 : const Color(0xFF475569);
+      icon = PhosphorIconsRegular.arrowDown;
+      label = "Qidiruv uchun pastga torting";
+    }
+
+    final progress = isArchive
+        ? 1.0
+        : isSearch
+            ? ((pullDistance - searchThreshold) / (archiveThreshold - searchThreshold)).clamp(0.0, 1.0)
+            : (pullDistance / searchThreshold).clamp(0.0, 1.0);
+
+    return Container(
+      height: height,
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      alignment: Alignment.center,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                value: progress,
+                strokeWidth: 2,
+                color: fg,
+                backgroundColor: fg.withValues(alpha: 0.2),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(icon, size: 16, color: fg),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
