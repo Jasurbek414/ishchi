@@ -13,6 +13,8 @@ class PasswordField extends StatefulWidget {
     this.textInputAction,
     this.onFieldSubmitted,
     this.autofillHints,
+    this.prefixIcon,
+    this.decoration,
   });
 
   final TextEditingController controller;
@@ -21,6 +23,8 @@ class PasswordField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final void Function(String)? onFieldSubmitted;
   final Iterable<String>? autofillHints;
+  final Widget? prefixIcon;
+  final InputDecoration? decoration;
 
   @override
   State<PasswordField> createState() => _PasswordFieldState();
@@ -31,6 +35,16 @@ class _PasswordFieldState extends State<PasswordField> {
 
   @override
   Widget build(BuildContext context) {
+    final eyeButton = IconButton(
+      icon: Icon(_obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      onPressed: () => setState(() => _obscured = !_obscured),
+    );
+    final effectiveDecoration = (widget.decoration ?? InputDecoration(labelText: widget.labelText)).copyWith(
+      prefixIcon: widget.prefixIcon ?? widget.decoration?.prefixIcon,
+      suffixIcon: eyeButton,
+    );
+
     return TextFormField(
       controller: widget.controller,
       obscureText: _obscured,
@@ -38,14 +52,7 @@ class _PasswordFieldState extends State<PasswordField> {
       textInputAction: widget.textInputAction,
       onFieldSubmitted: widget.onFieldSubmitted,
       autofillHints: widget.autofillHints,
-      decoration: InputDecoration(
-        labelText: widget.labelText,
-        suffixIcon: IconButton(
-          icon: Icon(_obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          onPressed: () => setState(() => _obscured = !_obscured),
-        ),
-      ),
+      decoration: effectiveDecoration,
     );
   }
 }
