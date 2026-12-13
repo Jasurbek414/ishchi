@@ -13,6 +13,8 @@ class ProfileNotifier extends AsyncNotifier<Profile> {
   Future<void> updateProfile({
     String? firstName,
     String? lastName,
+    String? username,
+    bool clearUsername = false,
     int? regionId,
     int? districtId,
     String? about,
@@ -29,6 +31,8 @@ class ProfileNotifier extends AsyncNotifier<Profile> {
     final updated = await ref.read(profileRepositoryProvider).updateProfile(
           firstName: firstName,
           lastName: lastName,
+          username: username,
+          clearUsername: clearUsername,
           regionId: regionId,
           districtId: districtId,
           about: about,

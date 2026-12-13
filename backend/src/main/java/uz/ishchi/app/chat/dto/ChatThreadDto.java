@@ -8,6 +8,7 @@ public record ChatThreadDto(
         Long id,
         Long peerUserId,
         String peerName,
+        String peerUsername,
         String peerPhone,
         String peerAvatarUrl,
         String peerRole,

@@ -24,6 +24,7 @@ import '../widgets/role_switch_sheet.dart';
 import '../widgets/user_avatar.dart';
 import '../widgets/avatar_picker_sheet.dart';
 import '../widgets/app_bottom_nav.dart';
+import '../widgets/username_picker_dialog.dart';
 import 'location_picker_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -224,6 +225,49 @@ class ProfileScreen extends ConsumerWidget {
                                       fontSize: 13.5,
                                       color: isDark ? Colors.white70 : const Color(0xFF475569),
                                       fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () => showUsernamePickerSheet(
+                                      context,
+                                      ref,
+                                      initialUsername: profile.username,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 2),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            PhosphorIconsRegular.at,
+                                            size: 14,
+                                            color: profile.username != null && profile.username!.isNotEmpty
+                                                ? const Color(0xFF0B4DBB)
+                                                : (isDark ? Colors.white54 : const Color(0xFF64748B)),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            profile.username != null && profile.username!.isNotEmpty
+                                                ? '@${profile.username!}'
+                                                : 'Nick tanlash (@username)',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: profile.username != null && profile.username!.isNotEmpty
+                                                  ? (isDark ? const Color(0xFF60A5FA) : const Color(0xFF0B4DBB))
+                                                  : (isDark ? Colors.white54 : const Color(0xFF64748B)),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Icon(
+                                            PhosphorIconsRegular.pencilSimple,
+                                            size: 13,
+                                            color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(height: 7),

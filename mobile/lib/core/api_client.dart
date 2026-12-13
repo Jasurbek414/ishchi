@@ -116,6 +116,11 @@ class ApiClient {
     return _asMap(response.data);
   }
 
+  Future<List<dynamic>> postList(String path, {Object? data}) async {
+    final response = await _guarded(() => _dio.post(path, data: data));
+    return response.data is List ? response.data as List<dynamic> : <dynamic>[];
+  }
+
   Future<Map<String, dynamic>> patch(String path, {Object? data}) async {
     final response = await _guarded(() => _dio.patch(path, data: data));
     return _asMap(response.data);

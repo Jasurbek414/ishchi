@@ -15,6 +15,7 @@ import uz.ishchi.app.profile.dto.PresetAvatarRequest;
 import uz.ishchi.app.profile.dto.ProfileResponse;
 import java.util.List;
 import uz.ishchi.app.profile.dto.ProfileUpdateRequest;
+import uz.ishchi.app.profile.dto.UsernameCheckResponse;
 import uz.ishchi.app.profile.dto.WorkExperienceRequest;
 import uz.ishchi.app.security.UserPrincipal;
 
@@ -35,6 +36,12 @@ public class ProfileController {
     public ProfileResponse updateProfile(@AuthenticationPrincipal UserPrincipal principal,
                                           @Valid @RequestBody ProfileUpdateRequest request) {
         return profileService.updateProfile(principal.getUser(), request);
+    }
+
+    @GetMapping("/username-check")
+    public UsernameCheckResponse checkUsername(@AuthenticationPrincipal UserPrincipal principal,
+                                               @RequestParam String username) {
+        return profileService.checkUsernameAvailability(principal.getUser(), username);
     }
 
     @PostMapping(value = "/avatar", consumes = "multipart/form-data")

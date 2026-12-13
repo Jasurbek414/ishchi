@@ -5,6 +5,8 @@ public record OpenThreadRequest(
         Long workerId,
         Long employerId,
         Long jobId,
+        String peerUsername,
+        String peerPhone,
         String orderTitle,
         String category
 ) {}

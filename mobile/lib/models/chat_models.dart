@@ -103,6 +103,7 @@ class ChatThread {
     required this.id,
     required this.peerUserId,
     required this.peerName,
+    this.peerUsername,
     required this.peerPhone,
     this.peerAvatarUrl,
     this.peerRole,
@@ -125,6 +126,7 @@ class ChatThread {
   final int id;
   final int peerUserId;
   final String peerName;
+  final String? peerUsername;
   final String peerPhone;
   final String? peerAvatarUrl;
   final String? peerRole;
@@ -187,6 +189,7 @@ class ChatThread {
       id: id,
       peerUserId: peerUserId,
       peerName: peerName,
+      peerUsername: peerUsername,
       peerPhone: peerPhone,
       peerAvatarUrl: peerAvatarUrl,
       peerRole: peerRole,
@@ -212,6 +215,7 @@ class ChatThread {
       id: (json['id'] as num).toInt(),
       peerUserId: (json['peerUserId'] as num).toInt(),
       peerName: json['peerName']?.toString() ?? 'Foydalanuvchi',
+      peerUsername: json['peerUsername']?.toString(),
       peerPhone: json['peerPhone']?.toString() ?? '',
       peerAvatarUrl: json['peerAvatarUrl']?.toString(),
       peerRole: json['peerRole']?.toString(),
@@ -241,29 +245,96 @@ class ChatContact {
   const ChatContact({
     required this.userId,
     required this.fullName,
+    this.username,
     required this.phone,
     this.avatarUrl,
     required this.role,
     this.subtitle,
     this.online = false,
+    this.workerProfileId,
   });
 
   final int userId;
   final String fullName;
+  final String? username;
   final String phone;
   final String? avatarUrl;
   final String role;
   final String? subtitle;
   final bool online;
+  final int? workerProfileId;
 
   factory ChatContact.fromJson(Map<String, dynamic> json) {
     return ChatContact(
       userId: (json['userId'] as num).toInt(),
       fullName: json['fullName']?.toString() ?? '',
+      username: json['username']?.toString(),
       phone: json['phone']?.toString() ?? '',
       avatarUrl: json['avatarUrl']?.toString(),
       role: json['role']?.toString() ?? '',
       subtitle: json['subtitle']?.toString(),
+      online: json['online'] == true,
+      workerProfileId: (json['workerProfileId'] as num?)?.toInt(),
+    );
+  }
+}
+
+class ChatPeerProfile {
+  const ChatPeerProfile({
+    required this.userId,
+    required this.fullName,
+    this.username,
+    required this.phone,
+    this.avatarUrl,
+    required this.role,
+    this.regionName,
+    this.districtName,
+    this.about,
+    this.experienceYears,
+    this.verified = false,
+    this.ratingAverage,
+    this.ratingCount = 0,
+    this.professions = const [],
+    this.workerProfileId,
+    this.online = false,
+  });
+
+  final int userId;
+  final String fullName;
+  final String? username;
+  final String phone;
+  final String? avatarUrl;
+  final String role;
+  final String? regionName;
+  final String? districtName;
+  final String? about;
+  final int? experienceYears;
+  final bool verified;
+  final double? ratingAverage;
+  final int ratingCount;
+  final List<String> professions;
+  final int? workerProfileId;
+  final bool online;
+
+  factory ChatPeerProfile.fromJson(Map<String, dynamic> json) {
+    return ChatPeerProfile(
+      userId: (json['userId'] as num).toInt(),
+      fullName: json['fullName']?.toString() ?? '',
+      username: json['username']?.toString(),
+      phone: json['phone']?.toString() ?? '',
+      avatarUrl: json['avatarUrl']?.toString(),
+      role: json['role']?.toString() ?? '',
+      regionName: json['regionName']?.toString(),
+      districtName: json['districtName']?.toString(),
+      about: json['about']?.toString(),
+      experienceYears: (json['experienceYears'] as num?)?.toInt(),
+      verified: json['verified'] == true,
+      ratingAverage: (json['ratingAverage'] as num?)?.toDouble(),
+      ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
+      professions: (json['professions'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      workerProfileId: (json['workerProfileId'] as num?)?.toInt(),
       online: json['online'] == true,
     );
   }

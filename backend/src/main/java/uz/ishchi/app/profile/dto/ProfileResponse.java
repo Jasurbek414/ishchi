@@ -9,6 +9,7 @@ import java.util.List;
 public record ProfileResponse(
         Long userId,
         String phone,
+        String username,
         Role role,
         String firstName,
         String lastName,
@@ -27,15 +28,9 @@ public record ProfileResponse(
         Boolean hasDriverLicense,
         String driverLicenseCategories,
         List<WorkExperienceResponse> experiences,
-
-        /** "Bugun bo'shman" muddati; null bo'lsa belgilanmagan. */
-
         java.time.Instant availableUntil,
-
         Double ratingAverage,
-
         Integer ratingCount,
-
         boolean verified
 ) {
 }

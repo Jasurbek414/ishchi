@@ -36,6 +36,20 @@ public class ChatController {
         return chatService.searchContacts(principal.getUser(), query);
     }
 
+    @PostMapping("/contacts/match")
+    public List<ChatContactDto> matchContacts(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody MatchContactsRequest request) {
+        return chatService.matchContacts(principal.getUser(), request.phones());
+    }
+
+    @GetMapping("/users/{userId}/profile")
+    public ChatPeerProfileDto getPeerProfile(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long userId) {
+        return chatService.getPeerProfile(principal.getUser(), userId);
+    }
+
     @PostMapping("/threads/open")
     public ChatThreadDto openThread(
             @AuthenticationPrincipal UserPrincipal principal,

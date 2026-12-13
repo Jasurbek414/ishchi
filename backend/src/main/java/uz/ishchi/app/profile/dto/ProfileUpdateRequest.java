@@ -10,6 +10,8 @@ import java.util.List;
 public record ProfileUpdateRequest(
         @Size(max = 100) String firstName,
         @Size(max = 100) String lastName,
+        @Size(max = 33) String username,
+        Boolean clearUsername,
         Long regionId,
         Long districtId,
         @Size(max = 2000) String about,

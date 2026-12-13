@@ -6,6 +6,7 @@ class Profile {
   Profile({
     required this.userId,
     required this.phone,
+    this.username,
     required this.role,
     required this.firstName,
     required this.lastName,
@@ -32,6 +33,7 @@ class Profile {
 
   final int userId;
   final String phone;
+  final String? username;
   final UserRole role;
   final String firstName;
   final String lastName;
@@ -64,6 +66,7 @@ class Profile {
   factory Profile.fromJson(Map<String, dynamic> json) => Profile(
         userId: json['userId'] as int,
         phone: json['phone'] as String,
+        username: json['username'] as String?,
         role: UserRole.fromApi(json['role'] as String),
         firstName: json['firstName'] as String,
         lastName: json['lastName'] as String,

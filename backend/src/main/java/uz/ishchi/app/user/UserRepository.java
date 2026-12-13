@@ -16,6 +16,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByPhone(String phone);
 
+    Optional<User> findByUsernameIgnoreCase(String username);
+
+    boolean existsByUsernameIgnoreCaseAndIdNot(String username, Long id);
+
+    List<User> findByPhoneInAndActiveTrue(java.util.Collection<String> phones);
+
     /** Removes the user row directly, bypassing the persistence context. Everything that hangs
      *  off a user (profiles, jobs and their images/unlocks/applications, ratings, reports, saved
      *  searches, wallet, tokens) is cleaned up by the database's ON DELETE CASCADE rules, so

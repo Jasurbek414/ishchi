@@ -13,6 +13,7 @@ import '../models/chat_models.dart';
 import '../models/enums.dart';
 import '../state/auth_provider.dart';
 import '../state/chat_provider.dart';
+import '../widgets/chat_peer_profile_sheet.dart';
 import '../widgets/user_avatar.dart';
 import 'location_picker_screen.dart';
 
@@ -294,59 +295,76 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
         ),
         title: thread == null
             ? const Text('Suhbat')
-            : Row(
-                children: [
-                  Stack(
+            : InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => showChatPeerProfileSheet(
+                  context,
+                  ref,
+                  userId: thread.peerUserId,
+                  fallbackName: thread.peerName,
+                  fallbackAvatarUrl: thread.peerAvatarUrl,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
                     children: [
-                      UserAvatar(name: thread.peerName, url: thread.peerAvatarUrl, radius: 20),
-                      if (thread.isOnline)
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            width: 11,
-                            height: 11,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF22C55E),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: isDark ? const Color(0xFF141820) : Colors.white,
-                                width: 2,
+                      Stack(
+                        children: [
+                          UserAvatar(name: thread.peerName, url: thread.peerAvatarUrl, radius: 20),
+                          if (thread.isOnline)
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                width: 11,
+                                height: 11,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF22C55E),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isDark ? const Color(0xFF141820) : Colors.white,
+                                    width: 2,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              thread.peerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                              ),
+                            ),
+                            Text(
+                              (thread.peerUsername != null && thread.peerUsername!.isNotEmpty)
+                                  ? '@${thread.peerUsername} • ${thread.lastSeenText}'
+                                  : thread.lastSeenText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: thread.isOnline
+                                    ? const Color(0xFF16A34A)
+                                    : (isDark ? Colors.white54 : const Color(0xFF64748B)),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
+                      ),
                     ],
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          thread.peerName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? Colors.white : const Color(0xFF0F172A),
-                          ),
-                        ),
-                        Text(
-                          thread.lastSeenText,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: thread.isOnline
-                                ? const Color(0xFF16A34A)
-                                : (isDark ? Colors.white54 : const Color(0xFF64748B)),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
         actions: [
           if (thread != null && thread.peerPhone.isNotEmpty)

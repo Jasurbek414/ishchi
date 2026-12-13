@@ -41,7 +41,15 @@ public class ChatService {
     private final NotificationService notificationService;
     private final WalletService walletService;
 
-    private record PeerMeta(String name, String phone, String avatarUrl, String roleLabel, String subtitle) {}
+    private record PeerMeta(
+            String name,
+            String username,
+            String phone,
+            String avatarUrl,
+            String roleLabel,
+            String subtitle,
+            Long workerProfileId
+    ) {}
 
     private void touchLastSeen(User user) {
         if (user == null || user.getId() == null) return;
@@ -105,7 +113,15 @@ public class ChatService {
             if (avatar == null && ep != null) avatar = ep.getAvatarUrl();
             if (avatar == null && wp != null) avatar = wp.getAvatarUrl();
 
-            result.put(u.getId(), new PeerMeta(name, u.getPhone(), avatar, u.getRole().name(), subtitle));
+            result.put(u.getId(), new PeerMeta(
+                    name,
+                    u.getUsername(),
+                    u.getPhone(),
+                    avatar,
+                    u.getRole().name(),
+                    subtitle,
+                    wp != null ? wp.getId() : null
+            ));
         }
         return result;
     }
@@ -152,6 +168,7 @@ public class ChatService {
                 t.getId(),
                 peer.getId(),
                 meta.name(),
+                meta.username(),
                 meta.phone(),
                 meta.avatarUrl(),
                 meta.roleLabel(),
@@ -224,7 +241,7 @@ public class ChatService {
         for (ChatThread t : threads) {
             User peer = t.peerOf(currentUser.getId());
             PeerMeta meta = metas.getOrDefault(peer.getId(),
-                    new PeerMeta(peer.getPhone(), peer.getPhone(), null, peer.getRole().name(), ""));
+                    new PeerMeta(peer.getPhone(), peer.getUsername(), peer.getPhone(), null, peer.getRole().name(), "", null));
             ChatMessage lastMsg = messageRepository.findTopByThreadIdOrderByCreatedAtDescIdDesc(t.getId()).orElse(null);
             long unread = messageRepository.countByThreadIdAndSenderIdNotAndReadFalseAndDeletedFalse(
                     t.getId(), currentUser.getId());
@@ -242,34 +259,195 @@ public class ChatService {
     @Transactional
     public List<ChatContactDto> searchContacts(User currentUser, String query) {
         touchLastSeen(currentUser);
-        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        String rawQ = query == null ? "" : query.trim();
+        String q = rawQ.toLowerCase(Locale.ROOT);
+        String qNoAt = q.startsWith("@") ? q.substring(1).trim() : q;
+        String qDigits = digitsOnly(rawQ);
+
         List<User> candidates = userRepository.findAll().stream()
-                .filter(u -> u.isActive() && !u.getId().equals(currentUser.getId()) && u.getRole() != Role.ADMIN)
+                .filter(u -> u.isActive() && u.isVerified() && !u.getId().equals(currentUser.getId()) && u.getRole() != Role.ADMIN)
                 .toList();
         Map<Long, PeerMeta> metas = resolvePeerMetas(candidates);
-        List<ChatContactDto> out = new ArrayList<>();
+
+        record ScoredContact(int score, ChatContactDto dto) {}
+        List<ScoredContact> matched = new ArrayList<>();
         for (User u : candidates) {
             PeerMeta meta = metas.get(u.getId());
             if (meta == null) continue;
+            int score = 0;
             if (!q.isEmpty()) {
-                boolean matchName = meta.name().toLowerCase(Locale.ROOT).contains(q);
-                boolean matchPhone = meta.phone().toLowerCase(Locale.ROOT).contains(q);
-                boolean matchSub = meta.subtitle() != null && meta.subtitle().toLowerCase(Locale.ROOT).contains(q);
-                if (!matchName && !matchPhone && !matchSub) continue;
+                String uname = meta.username() != null ? meta.username().toLowerCase(Locale.ROOT) : "";
+                String phoneLower = meta.phone().toLowerCase(Locale.ROOT);
+                String phoneDigits = digitsOnly(meta.phone());
+                String nameLower = meta.name().toLowerCase(Locale.ROOT);
+                String subLower = meta.subtitle() != null ? meta.subtitle().toLowerCase(Locale.ROOT) : "";
+
+                if (!qNoAt.isEmpty() && uname.equals(qNoAt)) {
+                    score = 100;
+                } else if (qDigits.length() >= 7 && (phoneDigits.equals(qDigits) || phoneDigits.endsWith(qDigits))) {
+                    score = 95;
+                } else if (!qNoAt.isEmpty() && uname.startsWith(qNoAt)) {
+                    score = 80;
+                } else if (!qNoAt.isEmpty() && uname.contains(qNoAt)) {
+                    score = 65;
+                } else if (qDigits.length() >= 4 && phoneDigits.contains(qDigits)) {
+                    score = 60;
+                } else if (phoneLower.contains(q)) {
+                    score = 55;
+                } else if (nameLower.contains(qNoAt.isEmpty() ? q : qNoAt)) {
+                    score = 45;
+                } else if (subLower.contains(qNoAt.isEmpty() ? q : qNoAt)) {
+                    score = 30;
+                } else {
+                    continue;
+                }
             }
-            out.add(new ChatContactDto(
-                    u.getId(),
-                    meta.name(),
-                    meta.phone(),
-                    meta.avatarUrl(),
-                    meta.roleLabel(),
-                    meta.subtitle(),
-                    isOnline(u),
-                    u.getLastSeenAt()
-            ));
-            if (out.size() >= 40) break;
+            matched.add(new ScoredContact(score, toContactDto(u, meta)));
         }
-        return out;
+
+        matched.sort(Comparator.comparingInt(ScoredContact::score).reversed()
+                .thenComparing(sc -> sc.dto().fullName(), String.CASE_INSENSITIVE_ORDER));
+        return matched.stream().limit(40).map(ScoredContact::dto).toList();
+    }
+
+    /** Matches a user's device phone-book numbers against registered active accounts on Ishchi. */
+    @Transactional
+    public List<ChatContactDto> matchContacts(User currentUser, List<String> rawPhones) {
+        touchLastSeen(currentUser);
+        if (rawPhones == null || rawPhones.isEmpty()) return List.of();
+
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String raw : rawPhones) {
+            if (raw == null || raw.isBlank()) continue;
+            addNormalizedPhoneVariants(raw, normalized);
+        }
+        if (normalized.isEmpty()) return List.of();
+
+        List<User> users = userRepository.findByPhoneInAndActiveTrue(normalized).stream()
+                .filter(u -> u.isVerified() && !u.getId().equals(currentUser.getId()) && u.getRole() != Role.ADMIN)
+                .toList();
+        if (users.isEmpty()) return List.of();
+
+        Map<Long, PeerMeta> metas = resolvePeerMetas(users);
+        return users.stream()
+                .map(u -> toContactDto(u, metas.getOrDefault(u.getId(),
+                        new PeerMeta(u.getPhone(), u.getUsername(), u.getPhone(), null, u.getRole().name(), "", null))))
+                .sorted(Comparator.comparing(ChatContactDto::fullName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Transactional
+    public ChatPeerProfileDto getPeerProfile(User currentUser, Long peerUserId) {
+        touchLastSeen(currentUser);
+        User peer = userRepository.findById(peerUserId)
+                .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
+        if (!peer.isActive()) {
+            throw ApiException.notFound("Foydalanuvchi topilmadi");
+        }
+        WorkerProfile wp = workerProfileRepository.findByUserId(peer.getId()).orElse(null);
+        EmployerProfile ep = employerProfileRepository.findByUserId(peer.getId()).orElse(null);
+
+        String fullName = peer.getPhone();
+        String avatarUrl = null;
+        String regionName = null;
+        String districtName = null;
+        String about = null;
+        Integer exp = null;
+        boolean verified = false;
+        Double ratingAvg = null;
+        Integer ratingCount = 0;
+        List<String> professions = List.of();
+
+        if (peer.getRole() == Role.WORKER && wp != null) {
+            fullName = (wp.getFirstName() + " " + wp.getLastName()).trim();
+            avatarUrl = wp.getAvatarUrl();
+            regionName = wp.getRegion() != null ? wp.getRegion().getName() : null;
+            districtName = wp.getDistrict() != null ? wp.getDistrict().getName() : null;
+            about = wp.getAbout();
+            exp = wp.getExperienceYears();
+            verified = wp.isVerified();
+            ratingAvg = wp.getRatingAverage();
+            ratingCount = wp.getRatingCount();
+            professions = wp.getProfessions().stream().map(p -> p.getName()).sorted().toList();
+        } else if (ep != null) {
+            fullName = (ep.getFirstName() + " " + ep.getLastName()).trim();
+            avatarUrl = ep.getAvatarUrl();
+            regionName = ep.getRegion() != null ? ep.getRegion().getName() : null;
+            districtName = ep.getDistrict() != null ? ep.getDistrict().getName() : null;
+            about = ep.getAbout();
+            ratingAvg = ep.getRatingAverage();
+            ratingCount = ep.getRatingCount();
+        } else if (wp != null) {
+            fullName = (wp.getFirstName() + " " + wp.getLastName()).trim();
+            avatarUrl = wp.getAvatarUrl();
+            regionName = wp.getRegion() != null ? wp.getRegion().getName() : null;
+            districtName = wp.getDistrict() != null ? wp.getDistrict().getName() : null;
+            about = wp.getAbout();
+            exp = wp.getExperienceYears();
+            verified = wp.isVerified();
+            ratingAvg = wp.getRatingAverage();
+            ratingCount = wp.getRatingCount();
+            professions = wp.getProfessions().stream().map(p -> p.getName()).sorted().toList();
+        }
+
+        return new ChatPeerProfileDto(
+                peer.getId(),
+                fullName,
+                peer.getUsername(),
+                peer.getPhone(),
+                avatarUrl,
+                peer.getRole().name(),
+                regionName,
+                districtName,
+                about,
+                exp,
+                verified,
+                ratingAvg,
+                ratingCount,
+                professions,
+                wp != null ? wp.getId() : null,
+                isOnline(peer),
+                peer.getLastSeenAt()
+        );
+    }
+
+    private ChatContactDto toContactDto(User u, PeerMeta meta) {
+        return new ChatContactDto(
+                u.getId(),
+                meta.name(),
+                meta.username(),
+                meta.phone(),
+                meta.avatarUrl(),
+                meta.roleLabel(),
+                meta.subtitle(),
+                isOnline(u),
+                u.getLastSeenAt(),
+                meta.workerProfileId()
+        );
+    }
+
+    private static String digitsOnly(String input) {
+        if (input == null) return "";
+        StringBuilder sb = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (Character.isDigit(c)) sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    static void addNormalizedPhoneVariants(String raw, Set<String> out) {
+        String digits = digitsOnly(raw);
+        if (digits.length() < 7) return;
+        if (digits.length() == 9) {
+            out.add("+998" + digits);
+        } else if (digits.length() == 10 && digits.startsWith("0")) {
+            out.add("+998" + digits.substring(1));
+        } else if (digits.length() == 12 && digits.startsWith("998")) {
+            out.add("+" + digits);
+        } else {
+            out.add("+" + digits);
+        }
     }
 
     @Transactional
@@ -292,6 +470,20 @@ public class ChatService {
             EmployerProfile ep = employerProfileRepository.findById(req.employerId())
                     .orElseThrow(() -> ApiException.notFound("Ish beruvchi topilmadi"));
             targetUserId = ep.getUser().getId();
+        } else if (req.peerUsername() != null && !req.peerUsername().isBlank() && targetUserId == null) {
+            String uname = req.peerUsername().trim();
+            if (uname.startsWith("@")) uname = uname.substring(1).trim();
+            User byUsername = userRepository.findByUsernameIgnoreCase(uname)
+                    .orElseThrow(() -> ApiException.notFound("Bunday nick egasi topilmadi"));
+            targetUserId = byUsername.getId();
+        } else if (req.peerPhone() != null && !req.peerPhone().isBlank() && targetUserId == null) {
+            Set<String> variants = new LinkedHashSet<>();
+            addNormalizedPhoneVariants(req.peerPhone(), variants);
+            variants.add(req.peerPhone().trim());
+            targetUserId = userRepository.findByPhoneInAndActiveTrue(variants).stream()
+                    .findFirst()
+                    .map(User::getId)
+                    .orElseThrow(() -> ApiException.notFound("Bu telefon raqamdagi foydalanuvchi topilmadi"));
         }
 
         if (targetUserId == null) {
@@ -339,7 +531,7 @@ public class ChatService {
 
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(peer));
         PeerMeta meta = metas.getOrDefault(peer.getId(),
-                new PeerMeta(peer.getPhone(), peer.getPhone(), null, peer.getRole().name(), ""));
+                new PeerMeta(peer.getPhone(), peer.getUsername(), peer.getPhone(), null, peer.getRole().name(), "", null));
         ChatMessage lastMsg = messageRepository.findTopByThreadIdOrderByCreatedAtDescIdDesc(thread.getId()).orElse(null);
         long unread = messageRepository.countByThreadIdAndSenderIdNotAndReadFalseAndDeletedFalse(
                 thread.getId(), currentUser.getId());
@@ -362,7 +554,7 @@ public class ChatService {
         User peer = thread.peerOf(currentUser.getId());
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(peer));
         PeerMeta meta = metas.getOrDefault(peer.getId(),
-                new PeerMeta(peer.getPhone(), peer.getPhone(), null, peer.getRole().name(), ""));
+                new PeerMeta(peer.getPhone(), peer.getUsername(), peer.getPhone(), null, peer.getRole().name(), "", null));
         ChatMessage lastMsg = messageRepository.findTopByThreadIdOrderByCreatedAtDescIdDesc(thread.getId()).orElse(null);
         long unread = messageRepository.countByThreadIdAndSenderIdNotAndReadFalseAndDeletedFalse(
                 thread.getId(), currentUser.getId());
@@ -479,7 +671,7 @@ public class ChatService {
             User peer = thread.peerOf(sender.getId());
             Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(sender));
             String senderName = metas.getOrDefault(sender.getId(),
-                    new PeerMeta(sender.getPhone(), sender.getPhone(), null, sender.getRole().name(), "")).name();
+                    new PeerMeta(sender.getPhone(), sender.getUsername(), sender.getPhone(), null, sender.getRole().name(), "", null)).name();
             String preview = switch (msg.getMessageType()) {
                 case IMAGE -> (msg.getTextContent() != null && !msg.getTextContent().isBlank())
                         ? msg.getTextContent() : "📷 Rasm yubordi";

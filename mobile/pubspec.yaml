@@ -21,7 +21,7 @@ dependencies:
   image_picker: ^1.1.2
   url_launcher: ^6.3.1
   cached_network_image: ^3.4.1
-  intl: ^0.20.2
+  intl: '>=0.19.0 <0.21.0'
   curved_navigation_bar: ^1.0.6
   phosphor_flutter:
     path: packages/phosphor_flutter
@@ -34,6 +34,7 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   package_info_plus: ^8.1.1
   flutter_map_marker_cluster: ^1.4.0
+  flutter_contacts: ^1.1.9+2
 
 dev_dependencies:
   flutter_test:

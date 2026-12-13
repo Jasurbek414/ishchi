@@ -4,6 +4,20 @@ import '../core/api_client.dart';
 import '../models/enums.dart';
 import '../models/profile.dart';
 
+class UsernameCheckResult {
+  const UsernameCheckResult({required this.username, required this.available, required this.message});
+
+  final String username;
+  final bool available;
+  final String message;
+
+  factory UsernameCheckResult.fromJson(Map<String, dynamic> json) => UsernameCheckResult(
+        username: json['username']?.toString() ?? '',
+        available: json['available'] == true,
+        message: json['message']?.toString() ?? '',
+      );
+}
+
 class ProfileRepository {
   ProfileRepository(this._client);
 
@@ -14,9 +28,16 @@ class ProfileRepository {
     return Profile.fromJson(res);
   }
 
+  Future<UsernameCheckResult> checkUsername(String username) async {
+    final res = await _client.get('/profile/username-check', query: {'username': username});
+    return UsernameCheckResult.fromJson(res);
+  }
+
   Future<Profile> updateProfile({
     String? firstName,
     String? lastName,
+    String? username,
+    bool clearUsername = false,
     int? regionId,
     int? districtId,
     String? about,
@@ -36,8 +57,10 @@ class ProfileRepository {
   }) async {
     final body = <String, dynamic>{
       if (clearLocation) 'clearLocation': true,
+      if (clearUsername) 'clearUsername': true,
       if (firstName != null) 'firstName': firstName,
       if (lastName != null) 'lastName': lastName,
+      if (username != null) 'username': username,
       if (regionId != null) 'regionId': regionId,
       if (districtId != null) 'districtId': districtId,
       if (about != null) 'about': about,

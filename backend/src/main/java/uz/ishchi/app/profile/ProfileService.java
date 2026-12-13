@@ -18,6 +18,7 @@ import uz.ishchi.app.profession.dto.ProfessionResponse;
 import uz.ishchi.app.profile.dto.AvatarPresetDto;
 import uz.ishchi.app.profile.dto.ProfileResponse;
 import uz.ishchi.app.profile.dto.ProfileUpdateRequest;
+import uz.ishchi.app.profile.dto.UsernameCheckResponse;
 import uz.ishchi.app.profile.dto.WorkExperienceRequest;
 import uz.ishchi.app.profile.dto.WorkExperienceResponse;
 import uz.ishchi.app.user.RefreshTokenRepository;
@@ -42,6 +43,78 @@ public class ProfileService {
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
 
+    private static final java.util.regex.Pattern USERNAME_PATTERN =
+            java.util.regex.Pattern.compile("^[a-z][a-z0-9_]{3,29}$");
+    private static final Set<String> RESERVED_USERNAMES = Set.of(
+            "admin", "administrator", "support", "ishchi", "uzbishchi", "system",
+            "root", "moderator", "operator", "help", "info", "official"
+    );
+
+    @Transactional(readOnly = true)
+    public UsernameCheckResponse checkUsernameAvailability(User currentUser, String rawUsername) {
+        String normalized = normalizeUsernameInput(rawUsername);
+        if (normalized == null) {
+            return new UsernameCheckResponse("", false, "Nick kamida 4 ta belgidan iborat bo'lishi kerak");
+        }
+        String formatError = validateUsernameFormat(normalized);
+        if (formatError != null) {
+            return new UsernameCheckResponse(normalized, false, formatError);
+        }
+        if (userRepository.existsByUsernameIgnoreCaseAndIdNot(normalized, currentUser.getId())) {
+            return new UsernameCheckResponse(normalized, false, "Bu nick allaqachon band");
+        }
+        return new UsernameCheckResponse(normalized, true, "@" + normalized + " bo'sh");
+    }
+
+    private String normalizeUsernameInput(String raw) {
+        if (raw == null) return null;
+        String clean = raw.trim();
+        while (clean.startsWith("@")) {
+            clean = clean.substring(1).trim();
+        }
+        if (clean.isEmpty()) return null;
+        return clean.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private String validateUsernameFormat(String clean) {
+        if (!USERNAME_PATTERN.matcher(clean).matches()) {
+            return "Nick harf bilan boshlanib, faqat a-z, 0-9 va _ dan (4-30 belgi) iborat bo'lishi kerak";
+        }
+        if (clean.contains("__")) {
+            return "Ketma-ket ikkita '_' ishlatib bo'lmaydi";
+        }
+        if (RESERVED_USERNAMES.contains(clean)) {
+            return "Bu nick tizim uchun ajratilgan";
+        }
+        return null;
+    }
+
+    private void applyUsernameUpdate(User user, ProfileUpdateRequest request) {
+        if (Boolean.TRUE.equals(request.clearUsername())) {
+            user.setUsername(null);
+            userRepository.save(user);
+            return;
+        }
+        if (request.username() == null) {
+            return;
+        }
+        String normalized = normalizeUsernameInput(request.username());
+        if (normalized == null) {
+            user.setUsername(null);
+            userRepository.save(user);
+            return;
+        }
+        String formatError = validateUsernameFormat(normalized);
+        if (formatError != null) {
+            throw ApiException.badRequest(formatError);
+        }
+        if (userRepository.existsByUsernameIgnoreCaseAndIdNot(normalized, user.getId())) {
+            throw ApiException.conflict("Bu nick allaqachon band");
+        }
+        user.setUsername(normalized);
+        userRepository.save(user);
+    }
+
     @Transactional(readOnly = true)
     public ProfileResponse getProfile(User user) {
         if (user.getRole() == Role.WORKER) {
@@ -58,6 +131,10 @@ public class ProfileService {
 
     @Transactional
     public ProfileResponse updateProfile(User user, ProfileUpdateRequest request) {
+        User managedUser = userRepository.findById(user.getId())
+                .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
+        applyUsernameUpdate(managedUser, request);
+
         Region region = null;
         District district = null;
         if (request.regionId() != null) {
@@ -101,7 +178,7 @@ public class ProfileService {
             if (request.availableToday() != null) {
                 p.setAvailableUntil(request.availableToday() ? endOfTodayInTashkent() : null);
             }
-            return toResponse(user, p);
+            return toResponse(managedUser, p);
         } else if (user.getRole() == Role.EMPLOYER) {
             EmployerProfile p = employerProfileRepository.findByUserId(user.getId())
                     .orElseThrow(() -> ApiException.notFound("Profil topilmadi"));
@@ -123,7 +200,7 @@ public class ProfileService {
                 p.setLatitude(null);
                 p.setLongitude(null);
             }
-            return toResponse(user, p);
+            return toResponse(managedUser, p);
         }
         throw ApiException.badRequest("Administrator uchun profil mavjud emas");
     }
@@ -289,7 +366,7 @@ public class ProfileService {
                 .findByWorkerIdOrderByStartDateDesc(p.getId())
                 .stream().map(WorkExperienceResponse::from).toList();
         return new ProfileResponse(
-                user.getId(), user.getPhone(), user.getRole(),
+                user.getId(), user.getPhone(), user.getUsername(), user.getRole(),
                 p.getFirstName(), p.getLastName(), p.getAvatarUrl(),
                 p.getRegion().getId(), p.getRegion().getName(),
                 p.getDistrict().getId(), p.getDistrict().getName(),
@@ -303,7 +380,7 @@ public class ProfileService {
 
     private ProfileResponse toResponse(User user, EmployerProfile p) {
         return new ProfileResponse(
-                user.getId(), user.getPhone(), user.getRole(),
+                user.getId(), user.getPhone(), user.getUsername(), user.getRole(),
                 p.getFirstName(), p.getLastName(), p.getAvatarUrl(),
                 p.getRegion().getId(), p.getRegion().getName(),
                 p.getDistrict().getId(), p.getDistrict().getName(),

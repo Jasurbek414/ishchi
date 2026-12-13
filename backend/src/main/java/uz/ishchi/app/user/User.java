@@ -25,6 +25,9 @@ public class User {
     @Column(nullable = false, unique = true, length = 20)
     private String phone;
 
+    @Column(length = 32)
+    private String username;
+
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 

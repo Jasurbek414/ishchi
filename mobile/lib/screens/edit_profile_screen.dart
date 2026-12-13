@@ -8,6 +8,8 @@ import '../core/api_exception.dart';
 import '../l10n/l10n_x.dart';
 import '../models/enums.dart';
 import '../models/work_experience.dart';
+import '../data/profile_repository.dart';
+import '../state/core_providers.dart';
 import '../state/profile_provider.dart';
 import '../widgets/profession_multi_selector.dart';
 import '../widgets/region_district_selector.dart';
@@ -26,9 +28,13 @@ class EditProfileScreen extends ConsumerStatefulWidget {
 class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _aboutController = TextEditingController();
   final _experienceController = TextEditingController();
   final _driverLicenseCategoriesController = TextEditingController();
+  UsernameCheckResult? _usernameCheck;
+  bool _checkingUsername = false;
+  int _usernameCheckSeq = 0;
 
   int? _regionId;
   int? _districtId;
@@ -49,6 +55,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (profile == null) return;
     _firstNameController.text = profile.firstName;
     _lastNameController.text = profile.lastName;
+    _usernameController.text = profile.username ?? '';
     _aboutController.text = profile.about ?? '';
     _experienceController.text = profile.experienceYears?.toString() ?? '';
     _regionId = profile.regionId;
@@ -84,6 +91,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       setState(() => _error = context.l10n.selectRegionDistrictError);
       return;
     }
+    final normalizedNick = _usernameController.text.trim().replaceFirst(RegExp(r'^@+'), '').toLowerCase();
+    if (normalizedNick.isNotEmpty && _usernameCheck != null && !_usernameCheck!.available) {
+      setState(() => _error = _usernameCheck!.message.isNotEmpty ? _usernameCheck!.message : 'Bu nick band yoki noto\'g\'ri');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -93,6 +105,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       await ref.read(profileProvider.notifier).updateProfile(
             firstName: _firstNameController.text.trim(),
             lastName: _lastNameController.text.trim(),
+            username: normalizedNick.isEmpty ? null : normalizedNick,
+            clearUsername: normalizedNick.isEmpty,
             regionId: _regionId,
             districtId: _districtId,
             about: _aboutController.text.trim(),
@@ -166,10 +180,38 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     }
   }
 
+  void _onUsernameChanged(String value) {
+    final nick = value.trim().replaceFirst(RegExp(r'^@+'), '').toLowerCase();
+    final seq = ++_usernameCheckSeq;
+    if (nick.isEmpty) {
+      setState(() {
+        _checkingUsername = false;
+        _usernameCheck = null;
+      });
+      return;
+    }
+    setState(() => _checkingUsername = true);
+    Future<void>.delayed(const Duration(milliseconds: 350), () async {
+      if (!mounted || seq != _usernameCheckSeq) return;
+      try {
+        final res = await ref.read(profileRepositoryProvider).checkUsername(nick);
+        if (!mounted || seq != _usernameCheckSeq) return;
+        setState(() {
+          _usernameCheck = res;
+          _checkingUsername = false;
+        });
+      } catch (_) {
+        if (!mounted || seq != _usernameCheckSeq) return;
+        setState(() => _checkingUsername = false);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _firstNameController.dispose();
     _lastNameController.dispose();
+    _usernameController.dispose();
     _aboutController.dispose();
     _experienceController.dispose();
     _driverLicenseCategoriesController.dispose();
@@ -224,6 +266,48 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   child: TextField(controller: _lastNameController, decoration: InputDecoration(labelText: context.l10n.lastNameFieldLabel)),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _usernameController,
+              maxLength: 30,
+              autocorrect: false,
+              onChanged: _onUsernameChanged,
+              decoration: InputDecoration(
+                labelText: 'Nick (@username, ixtiyoriy)',
+                prefixText: '@',
+                hintText: 'jasurbek_usta',
+                counterText: '',
+                helperText: _checkingUsername
+                    ? 'Tekshirilmoqda...'
+                    : (_usernameCheck == null
+                        ? 'Telegram kabi noyob nick: a-z, 0-9, _ (4-30 belgi)'
+                        : (_usernameCheck!.available
+                            ? (_usernameCheck!.message.isNotEmpty ? _usernameCheck!.message : '@${_usernameCheck!.username} bo\'sh')
+                            : (_usernameCheck!.message.isNotEmpty ? _usernameCheck!.message : 'Bu nick band yoki noto\'g\'ri'))),
+                helperStyle: TextStyle(
+                  color: _usernameCheck == null
+                      ? null
+                      : (_usernameCheck!.available
+                          ? const Color(0xFF16A34A)
+                          : cs.error),
+                  fontWeight: _usernameCheck == null ? FontWeight.w400 : FontWeight.w600,
+                ),
+                suffixIcon: _checkingUsername
+                    ? const Padding(
+                        padding: EdgeInsets.all(14),
+                        child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      )
+                    : (_usernameController.text.trim().isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _usernameController.clear();
+                              _onUsernameChanged('');
+                            },
+                          )
+                        : null),
+              ),
             ),
             const SizedBox(height: 14),
             RegionDistrictSelector(

@@ -23,6 +23,17 @@ class ChatRepository {
     return res.map((e) => ChatContact.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  Future<List<ChatContact>> matchContacts(List<String> phones) async {
+    if (phones.isEmpty) return const [];
+    final res = await _client.postList('/chats/contacts/match', data: {'phones': phones});
+    return res.map((e) => ChatContact.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<ChatPeerProfile> getPeerProfile(int userId) async {
+    final res = await _client.get('/chats/users/$userId/profile');
+    return ChatPeerProfile.fromJson(res);
+  }
+
   Future<ChatThread> openThread({
     int? peerUserId,
     int? workerId,
