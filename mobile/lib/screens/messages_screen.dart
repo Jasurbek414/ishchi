@@ -58,17 +58,59 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const BrandHeader(),
+          BrandHeader(
+            trailingActions: [
+              if (unreadTotal > 0)
+                IconButton(
+                  tooltip: "Barchasini o'qilgan deb belgilash",
+                  icon: Icon(
+                    PhosphorIconsRegular.checks,
+                    color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF0B4DBB),
+                  ),
+                  onPressed: () {
+                    ref.read(chatThreadsProvider.notifier).markAllRead();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("Barcha xabarlar o'qilgan deb belgilandi"),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Text(
-              'Xabarlar',
-              style: TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.4,
-                color: isDark ? Colors.white : const Color(0xFF0F172A),
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+            child: Row(
+              children: [
+                Text(
+                  'Xabarlar',
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                if (unreadTotal > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.5) : const Color(0xFFE6EEFD),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '$unreadTotal yangi',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           // Search Bar + Filter
@@ -78,7 +120,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               children: [
                 Expanded(
                   child: Container(
-                    height: 46,
+                    height: 44,
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF1A1F29) : const Color(0xFFF3F6FA),
                       borderRadius: BorderRadius.circular(14),
@@ -97,7 +139,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                         ),
                         prefixIcon: Icon(
                           PhosphorIconsRegular.magnifyingGlass,
-                          size: 19,
+                          size: 18,
                           color: isDark ? Colors.white60 : const Color(0xFF334155),
                         ),
                         suffixIcon: query.isNotEmpty
@@ -113,35 +155,70 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
                         filled: false,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
-                Material(
-                  color: _onlyUnread ? const Color(0xFF1D4ED8) : const Color(0xFF0B4DBB),
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    onTap: () => setState(() => _onlyUnread = !_onlyUnread),
-                    borderRadius: BorderRadius.circular(14),
-                    child: SizedBox(
-                      width: 46,
-                      height: 46,
-                      child: Center(
-                        child: Icon(
-                          _onlyUnread ? PhosphorIconsFill.slidersHorizontal : PhosphorIconsRegular.slidersHorizontal,
-                          color: Colors.white,
-                          size: 20,
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Material(
+                      color: _onlyUnread ? const Color(0xFF0B4DBB) : const Color(0xFF0B4DBB).withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        onTap: () => setState(() => _onlyUnread = !_onlyUnread),
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: _onlyUnread
+                              ? BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: const Color(0xFF93C5FD), width: 2),
+                                )
+                              : null,
+                          child: Center(
+                            child: Icon(
+                              _onlyUnread ? PhosphorIconsFill.slidersHorizontal : PhosphorIconsRegular.slidersHorizontal,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    if (_onlyUnread)
+                      const Positioned(
+                        right: -2,
+                        top: -2,
+                        child: CircleAvatar(radius: 5, backgroundColor: Color(0xFF22C55E)),
+                      ),
+                  ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          if (_onlyUnread)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ActionChip(
+                  avatar: const Icon(Icons.mark_chat_unread_outlined, size: 15, color: Color(0xFF0B4DBB)),
+                  label: const Text(
+                    "Faqat o'qilmagan xabarlar  ✕",
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0B4DBB)),
+                  ),
+                  backgroundColor: isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.35) : const Color(0xFFEAF1FE),
+                  side: BorderSide.none,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  onPressed: () => setState(() => _onlyUnread = false),
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
           // 4 Category Tabs
           Container(
             decoration: BoxDecoration(
@@ -152,37 +229,32 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                 ),
               ),
             ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  _TabChip(
-                    label: 'Hammasi',
-                    badge: unreadTotal,
-                    selected: _tabIndex == 0,
-                    onTap: () => setState(() => _tabIndex = 0),
-                  ),
-                  const SizedBox(width: 22),
-                  _TabChip(
-                    label: 'Buyurtmalar',
-                    selected: _tabIndex == 1,
-                    onTap: () => setState(() => _tabIndex = 1),
-                  ),
-                  const SizedBox(width: 22),
-                  _TabChip(
-                    label: 'Xizmatlar',
-                    selected: _tabIndex == 2,
-                    onTap: () => setState(() => _tabIndex = 2),
-                  ),
-                  const SizedBox(width: 22),
-                  _TabChip(
-                    label: 'Arxiv',
-                    selected: _tabIndex == 3,
-                    onTap: () => setState(() => _tabIndex = 3),
-                  ),
-                ],
-              ),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _TabChip(
+                  label: 'Hammasi',
+                  badge: unreadTotal,
+                  selected: _tabIndex == 0,
+                  onTap: () => setState(() => _tabIndex = 0),
+                ),
+                _TabChip(
+                  label: 'Buyurtmalar',
+                  selected: _tabIndex == 1,
+                  onTap: () => setState(() => _tabIndex = 1),
+                ),
+                _TabChip(
+                  label: 'Xizmatlar',
+                  selected: _tabIndex == 2,
+                  onTap: () => setState(() => _tabIndex = 2),
+                ),
+                _TabChip(
+                  label: 'Arxiv',
+                  selected: _tabIndex == 3,
+                  onTap: () => setState(() => _tabIndex = 3),
+                ),
+              ],
             ),
           ),
           // Conversations List
@@ -213,14 +285,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                     ),
                   )
                 : ListView.separated(
-                    padding: EdgeInsets.fromLTRB(0, 4, 0, 88 + bottomNavClearance(context)),
+                    padding: EdgeInsets.fromLTRB(12, 8, 12, 16 + bottomNavClearance(context)),
                     itemCount: filtered.length,
-                    separatorBuilder: (_, __) => Divider(
-                      height: 1,
-                      indent: 84,
-                      endIndent: 16,
-                      color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
-                    ),
+                    separatorBuilder: (_, __) => const SizedBox(height: 4),
                     itemBuilder: (_, i) {
                       final thread = filtered[i];
                       return _ThreadTile(
@@ -228,6 +295,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                         onTap: () {
                           ref.read(chatThreadsProvider.notifier).markThreadRead(thread.id);
                           context.push('/chat/${thread.id}');
+                        },
+                        onToggleArchive: () {
+                          ref.read(chatThreadsProvider.notifier).toggleArchive(thread.id);
                         },
                       );
                     },
@@ -316,31 +386,93 @@ class _TabChip extends StatelessWidget {
 }
 
 class _ThreadTile extends StatelessWidget {
-  const _ThreadTile({required this.thread, required this.onTap});
+  const _ThreadTile({
+    required this.thread,
+    required this.onTap,
+    required this.onToggleArchive,
+  });
 
   final ChatThread thread;
   final VoidCallback onTap;
+  final VoidCallback onToggleArchive;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasUnread = thread.unreadCount > 0;
     final rowBg = hasUnread
-        ? (isDark ? const Color(0xFF1A2333) : const Color(0xFFF3F7FD))
-        : Colors.transparent;
+        ? (isDark ? const Color(0xFF1A2538) : const Color(0xFFF2F6FF))
+        : (isDark ? const Color(0xFF141820) : Colors.white);
+    final rowBorder = hasUnread
+        ? (isDark ? const Color(0xFF2B4166) : const Color(0xFFDCE7FE))
+        : (isDark ? Colors.white10 : const Color(0xFFF1F5F9));
     final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final subColor = isDark ? Colors.white60 : const Color(0xFF475569);
 
     return Material(
       color: rowBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: rowBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: () {
+          showModalBottomSheet(
+            context: context,
+            useSafeArea: true,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            builder: (ctx) => SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      thread.archived ? PhosphorIconsRegular.trayArrowUp : PhosphorIconsRegular.archive,
+                      color: const Color(0xFF0B4DBB),
+                    ),
+                    title: Text(thread.archived ? 'Arxivdan chiqarish' : "Arxivga o'tkazish"),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      onToggleArchive();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           child: Row(
             children: [
-              _ThreadAvatar(thread: thread, radius: 26),
-              const SizedBox(width: 14),
+              Stack(
+                children: [
+                  _ThreadAvatar(thread: thread, radius: 26),
+                  if (thread.isOnline)
+                    Positioned(
+                      right: 1,
+                      bottom: 1,
+                      child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF22C55E),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isDark ? const Color(0xFF141820) : Colors.white,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,7 +485,7 @@ class _ThreadTile extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 15.5,
+                              fontSize: 15,
                               fontWeight: FontWeight.w700,
                               color: titleColor,
                             ),
@@ -363,14 +495,27 @@ class _ThreadTile extends StatelessWidget {
                         Text(
                           thread.timeLabel,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 11.5,
                             color: hasUnread ? const Color(0xFF0B4DBB) : subColor,
-                            fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w500,
+                            fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    if (thread.orderCode != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '${thread.orderCode}${thread.orderTitle != null ? ' • ${thread.orderTitle}' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 3),
                     Row(
                       children: [
                         if (thread.lastMessageIsImage) ...[
@@ -386,7 +531,7 @@ class _ThreadTile extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 13,
                               color: hasUnread ? titleColor : subColor,
                               fontWeight: hasUnread ? FontWeight.w500 : FontWeight.w400,
                             ),
@@ -406,7 +551,7 @@ class _ThreadTile extends StatelessWidget {
                                 '${thread.unreadCount}',
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 11.5,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),

@@ -89,6 +89,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
+      useSafeArea: true,
       backgroundColor: isDark ? const Color(0xFF1A1F29) : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),

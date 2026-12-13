@@ -54,10 +54,7 @@ class _WorkerShellState extends ConsumerState<WorkerShell> {
     ];
 
     return Scaffold(
-      // The floating pill nav is a frosted-glass shape with gaps around it by
-      // design; extendBody lets the actual page content (not a flat scaffold
-      // color) show/blur through those gaps instead of a bare rectangle.
-      extendBody: true,
+      extendBody: false,
       body: IndexedStack(index: _index, children: screens),
       bottomNavigationBar: AppBottomNav(
         currentIndex: _index,

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../core/app_assets.dart';
 import '../../l10n/l10n_x.dart';
 import '../../models/enums.dart';
 import '../../models/profession.dart';
@@ -66,6 +67,7 @@ class _WorkerSearchScreenState extends ConsumerState<WorkerSearchScreen> {
     final result = await showModalBottomSheet<WorkerFilter>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => WorkerFilterSheet(initial: _filter),
     );
     if (result != null) {
@@ -155,6 +157,7 @@ class _WorkerSearchScreenState extends ConsumerState<WorkerSearchScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final isDark = Theme.of(ctx).brightness == Brightness.dark;
@@ -213,8 +216,10 @@ class _WorkerSearchScreenState extends ConsumerState<WorkerSearchScreen> {
                 child: AsyncView(
                   value: professionsAsync,
                   onRetry: () => ref.invalidate(professionsProvider),
-                  data: (list) => ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                  data: (list) => SafeArea(
+                    top: false,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.all(16),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (_, i) {
@@ -258,6 +263,7 @@ class _WorkerSearchScreenState extends ConsumerState<WorkerSearchScreen> {
                         },
                       );
                     },
+                  ),
                   ),
                 ),
               ),
@@ -705,25 +711,35 @@ class _HeroBannerCarouselState extends State<_HeroBannerCarousel> {
                         width: 136,
                         height: 136,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.1),
+                          color: Colors.white.withValues(alpha: 0.10),
                           shape: BoxShape.circle,
                         ),
                       ),
                     ),
                     Positioned(
-                      right: 6,
-                      bottom: 0,
-                      top: 8,
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(16),
-                          bottomRight: Radius.circular(20),
-                        ),
-                        child: Image.asset(
-                          s.avatar,
-                          width: 112,
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
+                      right: 16,
+                      top: 22,
+                      bottom: 22,
+                      child: Center(
+                        child: Container(
+                          width: 90,
+                          height: 90,
+                          padding: const EdgeInsets.all(11),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.96),
+                            borderRadius: BorderRadius.circular(24),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.14),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Image.asset(
+                            AppAssets.logo,
+                            fit: BoxFit.contain,
+                          ),
                         ),
                       ),
                     ),

@@ -109,49 +109,52 @@ class _WorkerJobsScreenState extends ConsumerState<WorkerJobsScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text(context.l10n.fieldRegion, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-                  TextButton(
-                    onPressed: () => setSheetState(() {
-                      pickedRegion = null;
-                      pickedDistrict = null;
-                    }),
-                    child: Text(context.l10n.clearAction),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                context.l10n.regionFilterPersistedHint,
-                style: TextStyle(fontSize: 12.5, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 14),
-              RegionDistrictSelector(
-                regionId: pickedRegion,
-                districtId: pickedDistrict,
-                onChanged: (r, d) => setSheetState(() {
-                  pickedRegion = r;
-                  pickedDistrict = d;
-                }),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-                child: Text(context.l10n.applyAction),
-              ),
-            ],
+        builder: (sheetContext, setSheetState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(context.l10n.fieldRegion, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                    TextButton(
+                      onPressed: () => setSheetState(() {
+                        pickedRegion = null;
+                        pickedDistrict = null;
+                      }),
+                      child: Text(context.l10n.clearAction),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  context.l10n.regionFilterPersistedHint,
+                  style: TextStyle(fontSize: 12.5, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 14),
+                RegionDistrictSelector(
+                  regionId: pickedRegion,
+                  districtId: pickedDistrict,
+                  onChanged: (r, d) => setSheetState(() {
+                    pickedRegion = r;
+                    pickedDistrict = d;
+                  }),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
+                  child: Text(context.l10n.applyAction),
+                ),
+              ],
+            ),
           ),
         ),
       ),

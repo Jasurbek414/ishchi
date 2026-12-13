@@ -84,6 +84,7 @@ class ProfileScreen extends ConsumerWidget {
   void _openRoleSwitch(BuildContext context, UserRole currentRole) {
     showModalBottomSheet(
       context: context,
+      useSafeArea: true,
       isScrollControlled: currentRole == UserRole.employer,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -124,10 +125,12 @@ class ProfileScreen extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetCtx) => SafeArea(
+        top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
           child: Column(
@@ -175,11 +178,13 @@ class ProfileScreen extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
+      useSafeArea: true,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetCtx) => SafeArea(
+        top: false,
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
           child: Column(
@@ -306,7 +311,7 @@ class ProfileScreen extends ConsumerWidget {
         : "Hisob, to'lovlar va tarix";
 
     return Scaffold(
-      backgroundColor: isDark ? cs.surface : const Color(0xFFF6F8FC),
+      backgroundColor: isDark ? cs.surface : Colors.white,
       body: Column(
         children: [
           BrandHeader(
@@ -333,44 +338,44 @@ class ProfileScreen extends ConsumerWidget {
                 value: profileAsync,
                 onRetry: () => ref.invalidate(profileProvider),
                 data: (profile) => ListView(
-                  padding: EdgeInsets.fromLTRB(16, 4, 16, 36 + bottomNavClearance(context)),
+                  padding: EdgeInsets.fromLTRB(16, 2, 16, 16 + bottomNavClearance(context)),
                   children: [
                     Text(
                       context.l10n.profileTitle,
                       style: TextStyle(
-                        fontSize: 22,
+                        fontSize: 21,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.4,
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
                     InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: () => context.push('/profile/edit'),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(vertical: 2),
                         child: Row(
                           children: [
                             GestureDetector(
                               onTap: () => AvatarPickerSheet.show(context, currentAvatarUrl: profile.avatarUrl),
                               child: Stack(
                                 children: [
-                                  UserAvatar(url: profile.avatarUrl, name: profile.fullName, radius: 40),
+                                  UserAvatar(url: profile.avatarUrl, name: profile.fullName, radius: 36),
                                   Positioned(
                                     bottom: 0,
                                     right: 0,
                                     child: Container(
-                                      padding: const EdgeInsets.all(5.5),
+                                      padding: const EdgeInsets.all(4.5),
                                       decoration: BoxDecoration(
                                         color: const Color(0xFF0B4DBB),
                                         shape: BoxShape.circle,
                                         border: Border.all(
-                                          color: isDark ? cs.surface : const Color(0xFFF6F8FC),
+                                          color: isDark ? cs.surface : Colors.white,
                                           width: 2,
                                         ),
                                       ),
-                                      child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
+                                      child: const Icon(Icons.camera_alt_rounded, size: 13, color: Colors.white),
                                     ),
                                   ),
                                 ],
@@ -384,7 +389,7 @@ class ProfileScreen extends ConsumerWidget {
                                   Text(
                                     profile.fullName,
                                     style: TextStyle(
-                                      fontSize: 18,
+                                      fontSize: 17.5,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: -0.2,
                                       color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -392,18 +397,18 @@ class ProfileScreen extends ConsumerWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  const SizedBox(height: 3),
+                                  const SizedBox(height: 2),
                                   Text(
-                                    profile.phone,
+                                    _formatPhoneDisplay(profile.phone),
                                     style: TextStyle(
-                                      fontSize: 13.5,
+                                      fontSize: 13,
                                       color: isDark ? Colors.white70 : const Color(0xFF475569),
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: 6),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
                                     decoration: BoxDecoration(
                                       color: isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.45) : const Color(0xFFE6EEFD),
                                       borderRadius: BorderRadius.circular(20),
@@ -415,16 +420,16 @@ class ProfileScreen extends ConsumerWidget {
                                           profile.role == UserRole.worker
                                               ? PhosphorIcons.hardHat()
                                               : PhosphorIcons.briefcase(),
-                                          size: 14,
+                                          size: 13,
                                           color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
                                         ),
-                                        const SizedBox(width: 6),
+                                        const SizedBox(width: 5),
                                         Text(
                                           profile.role.label(context),
                                           style: TextStyle(
                                             color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
                                             fontWeight: FontWeight.w700,
-                                            fontSize: 12.5,
+                                            fontSize: 12,
                                           ),
                                         ),
                                       ],
@@ -436,38 +441,38 @@ class ProfileScreen extends ConsumerWidget {
                             Icon(
                               Icons.chevron_right_rounded,
                               color: isDark ? Colors.white54 : const Color(0xFF475569),
-                              size: 22,
+                              size: 20,
                             ),
                           ],
                         ),
                       ),
                     ),
                     if (profile.role != UserRole.admin) ...[
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 12),
                       _RoleSwitchBanner(
                         role: profile.role,
                         onTap: () => _openRoleSwitch(context, profile.role),
                       ),
                     ],
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     const _PublicAnnouncementBanner(),
                     if (profile.role == UserRole.worker) ...[
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       _AvailableTodayCard(profile: profile),
                     ],
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     _SectionCard(
                       children: [
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           child: Row(
                             children: [
                               Icon(
                                 PhosphorIcons.mapPin(),
                                 color: isDark ? Colors.white70 : const Color(0xFF334155),
-                                size: 20,
+                                size: 19,
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 11),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -475,36 +480,49 @@ class ProfileScreen extends ConsumerWidget {
                                     Text(
                                       context.l10n.fieldRegion,
                                       style: TextStyle(
-                                        fontSize: 14,
+                                        fontSize: 13.5,
                                         fontWeight: FontWeight.w700,
                                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
+                                    const SizedBox(height: 1),
                                     Text(
                                       '${profile.regionName}, ${profile.districtName}',
                                       style: TextStyle(
-                                        fontSize: 12.5,
+                                        fontSize: 12,
                                         color: isDark ? Colors.white60 : const Color(0xFF64748B),
                                       ),
-                                      maxLines: 1,
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ],
                                 ),
                               ),
-                              TextButton.icon(
-                                onPressed: () => _openRegionActions(context, ref, profile),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFF0B4DBB),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                icon: Icon(PhosphorIcons.pencilSimple(), size: 15),
-                                label: const Text(
-                                  "O'zgartirish",
-                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                              const SizedBox(width: 6),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _openRegionActions(context, ref, profile),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        PhosphorIcons.pencilSimple(),
+                                        size: 14,
+                                        color: const Color(0xFF0B4DBB),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Text(
+                                        "O'zgartirish",
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF0B4DBB),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -512,7 +530,7 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     _SectionCard(
                       children: [
                         if (profile.role == UserRole.worker) ...[
@@ -694,20 +712,20 @@ class _MenuTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9.5),
         child: Row(
           children: [
-            Icon(icon, color: itemColor, size: 20),
-            const SizedBox(width: 14),
+            Icon(icon, color: itemColor, size: 19),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: itemColor)),
+                  Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: itemColor)),
                   if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(subtitle!, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                    const SizedBox(height: 1.5),
+                    Text(subtitle!, style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
                   ],
                 ],
               ),
@@ -831,12 +849,12 @@ class _PublicAnnouncementBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           onTap: () => context.push('/profile/public-announcement'),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
                     color: isDark ? const Color(0xFF0B4DBB).withValues(alpha: 0.35) : const Color(0xFFDCE7FE),
                     shape: BoxShape.circle,
@@ -845,7 +863,7 @@ class _PublicAnnouncementBanner extends StatelessWidget {
                     child: Icon(
                       PhosphorIcons.megaphone(PhosphorIconsStyle.fill),
                       color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
-                      size: 22,
+                      size: 19,
                     ),
                   ),
                 ),
@@ -956,12 +974,12 @@ class _RoleSwitchBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10.5),
             child: Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
@@ -974,11 +992,11 @@ class _RoleSwitchBanner extends StatelessWidget {
                     child: Icon(
                       PhosphorIcons.arrowsClockwise(PhosphorIconsStyle.bold),
                       color: Colors.white,
-                      size: 22,
+                      size: 19,
                     ),
                   ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -988,29 +1006,29 @@ class _RoleSwitchBanner extends StatelessWidget {
                         targetTitle,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 15.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.2,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         reminderText,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.92),
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w400,
-                          height: 1.3,
+                          height: 1.25,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Icon(
                   Icons.arrow_forward_ios_rounded,
                   color: Colors.white.withValues(alpha: 0.8),
-                  size: 16,
+                  size: 15,
                 ),
               ],
             ),
@@ -1019,4 +1037,12 @@ class _RoleSwitchBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+String _formatPhoneDisplay(String raw) {
+  final digits = raw.replaceAll(RegExp(r'\D'), '');
+  if (digits.length == 12 && digits.startsWith('998')) {
+    return '+998 ${digits.substring(3, 5)} ${digits.substring(5, 8)} ${digits.substring(8, 10)} ${digits.substring(10, 12)}';
+  }
+  return raw;
 }

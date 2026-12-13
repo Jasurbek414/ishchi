@@ -217,6 +217,13 @@ class ChatNotifier extends StateNotifier<List<ChatThread>> {
     ];
   }
 
+  void markAllRead() {
+    state = [
+      for (final t in state)
+        if (t.unreadCount > 0) t.copyWith(unreadCount: 0) else t,
+    ];
+  }
+
   void toggleArchive(String threadId) {
     state = [
       for (final t in state)

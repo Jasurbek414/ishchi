@@ -1,12 +1,9 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Extra bottom padding scrollable tab content needs so its last item isn't
-/// hidden behind the [AppBottomNav].
+/// Extra bottom padding scrollable tab content needs for comfortable breathing room.
 double bottomNavClearance(BuildContext context) {
-  return MediaQuery.paddingOf(context).bottom + 14;
+  return 12;
 }
 
 class NavItem {
@@ -41,44 +38,42 @@ class AppBottomNav extends StatelessWidget {
     final bgColor = isDark ? const Color(0xFF161A22) : Colors.white;
     final borderColor = isDark ? Colors.white10 : const Color(0xFFE5EAF2);
 
-    return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            height: 68,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            decoration: BoxDecoration(
-              color: bgColor.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: borderColor, width: 1),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: isDark ? 0.35 : 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
+    return Container(
+      color: isDark ? const Color(0xFF0F131A) : Colors.white,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: Container(
+          height: 66,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: borderColor, width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0F172A).withValues(alpha: isDark ? 0.35 : 0.08),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: List.generate(items.length, (i) {
+              final selected = i == currentIndex;
+              return Expanded(
+                child: _NavButton(
+                  item: items[i],
+                  selected: selected,
+                  onTap: () {
+                    if (!selected) {
+                      HapticFeedback.selectionClick();
+                      onTap(i);
+                    }
+                  },
                 ),
-              ],
-            ),
-            child: Row(
-              children: List.generate(items.length, (i) {
-                final selected = i == currentIndex;
-                return Expanded(
-                  child: _NavButton(
-                    item: items[i],
-                    selected: selected,
-                    onTap: () {
-                      if (!selected) {
-                        HapticFeedback.selectionClick();
-                        onTap(i);
-                      }
-                    },
-                  ),
-                );
-              }),
-            ),
+              );
+            }),
           ),
         ),
       ),

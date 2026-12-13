@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_assets.dart';
 import 'notification_bell_button.dart';
 
 /// Top brand header matching the redesigned Ishchi UI:
-/// blue rounded square badge with hard-hat/brand icon, "Ishchi" title,
-/// "Usta va xizmatlar platformasi" subtitle, plus notification bell & optional trailing actions.
+/// official Ishchi logo, "Ishchi" title, "Usta va xizmatlar platformasi" subtitle,
+/// plus notification bell & optional trailing actions.
 class BrandHeader extends StatelessWidget {
   const BrandHeader({
     super.key,
@@ -24,28 +25,32 @@ class BrandHeader extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+        padding: const EdgeInsets.fromLTRB(16, 6, 10, 4),
         child: Row(
           children: [
             Container(
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: const Color(0xFF0B4DBB),
+                color: isDark ? Colors.white : Colors.white,
                 borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF0B4DBB).withValues(alpha: 0.22),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
                 ],
               ),
-              child: const Center(
-                child: Icon(
-                  Icons.engineering_rounded,
-                  color: Colors.white,
-                  size: 22,
+              padding: const EdgeInsets.all(2),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: Image.asset(
+                  AppAssets.logo,
+                  fit: BoxFit.contain,
                 ),
               ),
             ),
