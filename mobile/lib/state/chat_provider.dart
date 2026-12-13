@@ -40,7 +40,30 @@ class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
       refreshSilently();
     });
 
-    return ref.read(chatRepositoryProvider).listThreads();
+    final uid = auth.userId;
+    if (uid != null) {
+      try {
+        final raw = ref.read(localCacheProvider).readUserList(uid, 'chat_threads');
+        if (raw != null && raw.isNotEmpty) {
+          final cached = raw.map(ChatThread.fromJson).toList();
+          refreshSilently();
+          return cached;
+        }
+      } catch (_) {}
+    }
+
+    final fresh = await ref.read(chatRepositoryProvider).listThreads();
+    await _persistThreads(uid, fresh);
+    return fresh;
+  }
+
+  Future<void> _persistThreads(int? userId, List<ChatThread> list) async {
+    if (userId == null) return;
+    try {
+      await ref
+          .read(localCacheProvider)
+          .writeUserList(userId, 'chat_threads', list.take(80).map((t) => t.toJson()).toList());
+    } catch (_) {}
   }
 
   void _handleRealtimeEvent(ChatRealtimeEvent event) {
@@ -151,7 +174,11 @@ class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => ref.read(chatRepositoryProvider).listThreads());
+    state = await AsyncValue.guard(() async {
+      final fresh = await ref.read(chatRepositoryProvider).listThreads();
+      await _persistThreads(ref.read(authNotifierProvider).userId, fresh);
+      return fresh;
+    });
   }
 
   Future<void> refreshSilently() async {
@@ -159,6 +186,7 @@ class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
     if (auth.status != AuthStatus.authenticated) return;
     try {
       final fresh = await ref.read(chatRepositoryProvider).listThreads();
+      await _persistThreads(auth.userId, fresh);
       state = AsyncData(fresh);
     } catch (_) {}
   }

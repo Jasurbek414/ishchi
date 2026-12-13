@@ -134,6 +134,26 @@ class Wallet {
         jobPostingFeeStars: (json['jobPostingFeeStars'] as num?)?.toInt() ?? 20,
         jobViewFeeStars: (json['jobViewFeeStars'] as num?)?.toInt() ?? 5,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'balance': balance,
+        'starsBalance': starsBalance,
+        'starPriceUzs': starPriceUzs,
+        'starsEnabled': starsEnabled,
+        'allowStarPayment': allowStarPayment,
+        'registrationBonusGranted': registrationBonusGranted,
+        'verificationBonusGranted': verificationBonusGranted,
+        'registrationBonusStars': registrationBonusStars,
+        'verificationBonusStars': verificationBonusStars,
+        'chatBonusStars': chatBonusStars,
+        'dailyChatBonusCap': dailyChatBonusCap,
+        'dailyChatStarsToday': dailyChatStarsToday,
+        'dailyActivityBonusStars': dailyActivityBonusStars,
+        'dailyActivityClaimedToday': dailyActivityClaimedToday,
+        'jobPostingFeeStars': jobPostingFeeStars,
+        'jobViewFeeStars': jobViewFeeStars,
+      };
 }
 
 class WalletTransaction {

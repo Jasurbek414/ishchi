@@ -57,6 +57,12 @@ public class User {
     @Column(name = "last_seen_at")
     private Instant lastSeenAt;
 
+    @Column(name = "show_online_status", nullable = false)
+    private boolean showOnlineStatus = true;
+
+    @Column(name = "hide_phone_in_search", nullable = false)
+    private boolean hidePhoneInSearch = false;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

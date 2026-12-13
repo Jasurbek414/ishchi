@@ -86,11 +86,18 @@ class AuthRepository {
   Future<String> changePassword({
     required String currentPassword,
     required String newPassword,
+    String? keepRefreshToken,
   }) async {
-    final res = await _client.post('/profile/change-password', data: {
-      'currentPassword': currentPassword,
-      'newPassword': newPassword,
-    });
+    final res = await _client.post(
+      '/profile/change-password',
+      data: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+      headers: keepRefreshToken != null && keepRefreshToken.isNotEmpty
+          ? {'X-Refresh-Token': keepRefreshToken}
+          : null,
+    );
     return res['message'] as String;
   }
 }

@@ -38,9 +38,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       _error = null;
     });
     try {
+      final refreshToken = await ref.read(tokenStorageProvider).refreshToken;
       await ref.read(authRepositoryProvider).changePassword(
             currentPassword: currentPassword,
             newPassword: newPassword,
+            keepRefreshToken: refreshToken,
           );
       if (!mounted) return;
       context.pop();

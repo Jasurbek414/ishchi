@@ -20,6 +20,7 @@ import '../screens/employer/worker_detail_screen.dart';
 import '../screens/employer/workers_map_screen.dart';
 import '../screens/language_settings_screen.dart';
 import '../screens/notifications_screen.dart';
+import '../screens/privacy_security_screen.dart';
 import '../screens/public_announcement_screen.dart';
 import '../screens/saved_searches_screen.dart';
 import '../screens/splash_screen.dart';
@@ -100,6 +101,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profile/wallet', builder: (context, state) => const WalletScreen()),
       GoRoute(path: '/profile/public-announcement', builder: (context, state) => const PublicAnnouncementScreen()),
       GoRoute(path: '/profile/change-password', builder: (context, state) => const ChangePasswordScreen()),
+      GoRoute(path: '/profile/security', builder: (context, state) => const PrivacySecurityScreen()),
       GoRoute(path: '/profile/about', builder: (context, state) => const AboutScreen()),
       GoRoute(path: '/profile/theme', builder: (context, state) => const ThemeSettingsScreen()),
       GoRoute(path: '/profile/language', builder: (context, state) => const LanguageSettingsScreen()),

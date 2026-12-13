@@ -109,6 +109,7 @@ public class ChatPresenceService {
      */
     public boolean isOnline(User peer) {
         if (peer == null || peer.getId() == null) return false;
+        if (!peer.isShowOnlineStatus()) return false;
         if (hasActiveSession(peer.getId())) return true;
         Instant lastSeen = peer.getLastSeenAt();
         Instant offlineAt = explicitOfflineAt.get(peer.getId());
@@ -120,6 +121,7 @@ public class ChatPresenceService {
 
     public Instant effectiveLastSeen(User peer) {
         if (peer == null || peer.getId() == null) return null;
+        if (!peer.isShowOnlineStatus()) return null;
         Instant lastSeen = peer.getLastSeenAt();
         Instant offlineAt = explicitOfflineAt.get(peer.getId());
         if (offlineAt != null && (lastSeen == null || offlineAt.isAfter(lastSeen))) {
@@ -255,6 +257,10 @@ public class ChatPresenceService {
 
     private void broadcastPresenceToPeers(Long userId, boolean online, Instant lastSeenAt) {
         try {
+            boolean showStatus = userRepository.findById(userId)
+                    .map(User::isShowOnlineStatus)
+                    .orElse(true);
+            if (!showStatus) return;
             List<Long> peerIds = threadRepository.findPeerIdsForUser(userId);
             if (peerIds.isEmpty()) return;
             Map<String, Object> payload = Map.of(

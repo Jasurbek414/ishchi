@@ -7,11 +7,13 @@ import 'core/push_notifications.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'l10n/gen/app_localizations.dart';
+import 'state/app_lock_provider.dart';
 import 'state/auth_provider.dart';
 import 'state/core_providers.dart';
 import 'state/locale_provider.dart';
 import 'state/push_token_provider.dart';
 import 'state/theme_provider.dart';
+import 'widgets/app_lock_gate.dart';
 
 class IshchiApp extends ConsumerStatefulWidget {
   const IshchiApp({super.key});
@@ -47,11 +49,13 @@ class _IshchiAppState extends ConsumerState<IshchiApp> with WidgetsBindingObserv
     switch (state) {
       case AppLifecycleState.resumed:
         realtime.connect();
+        ref.read(appLockProvider.notifier).onAppResumed();
         break;
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
       case AppLifecycleState.hidden:
         realtime.disconnect();
+        ref.read(appLockProvider.notifier).onAppBackgrounded();
         break;
       case AppLifecycleState.inactive:
         break;
@@ -103,7 +107,9 @@ class _IshchiAppState extends ConsumerState<IshchiApp> with WidgetsBindingObserv
             systemNavigationBarIconBrightness: icons,
             systemNavigationBarDividerColor: Colors.transparent,
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: AppLockGate(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
     );

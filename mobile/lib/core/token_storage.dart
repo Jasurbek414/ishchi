@@ -9,6 +9,7 @@ class TokenStorage {
   static const _refreshKey = 'refresh_token';
   static const _userIdKey = 'user_id';
   static const _roleKey = 'role';
+  static const _appLockPinKey = 'app_lock_pin';
 
   Future<void> saveSession({
     required String accessToken,
@@ -37,6 +38,12 @@ class TokenStorage {
     final value = await _storage.read(key: _userIdKey);
     return value == null ? null : int.tryParse(value);
   }
+
+  Future<void> saveAppPin(String pin) => _storage.write(key: _appLockPinKey, value: pin);
+
+  Future<String?> get appPin => _storage.read(key: _appLockPinKey);
+
+  Future<void> clearAppPin() => _storage.delete(key: _appLockPinKey);
 
   Future<void> clear() => _storage.deleteAll();
 }

@@ -273,6 +273,31 @@ class ChatThread {
       archived: json['archived'] == true,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'peerUserId': peerUserId,
+        'peerName': peerName,
+        if (peerUsername != null) 'peerUsername': peerUsername,
+        'peerPhone': peerPhone,
+        if (peerAvatarUrl != null) 'peerAvatarUrl': peerAvatarUrl,
+        if (peerRole != null) 'peerRole': peerRole,
+        'peerOnline': isOnline,
+        if (peerLastSeenAt != null) 'peerLastSeenAt': peerLastSeenAt!.toIso8601String(),
+        'peerTyping': peerTyping,
+        if (jobId != null) 'jobId': jobId,
+        if (orderCode != null) 'orderCode': orderCode,
+        if (orderTitle != null) 'orderTitle': orderTitle,
+        if (orderStatusLabel != null) 'orderStatusLabel': orderStatusLabel,
+        'category': category.apiValue,
+        'lastMessagePreview': lastMessagePreview,
+        'lastMessageType': lastMessageType.apiValue,
+        'lastMessageFromMe': lastMessageFromMe,
+        'lastMessageRead': lastMessageRead,
+        'lastMessageAt': lastMessageAt.toIso8601String(),
+        'unreadCount': unreadCount,
+        'archived': archived,
+      };
 }
 
 class ChatContact {

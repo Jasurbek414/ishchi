@@ -96,4 +96,32 @@ class Profile {
         ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
         verified: json['verified'] as bool? ?? false,
       );
+
+  Map<String, dynamic> toJson() => {
+        'userId': userId,
+        'phone': phone,
+        if (username != null) 'username': username,
+        'role': role.apiValue,
+        'firstName': firstName,
+        'lastName': lastName,
+        if (avatarUrl != null) 'avatarUrl': avatarUrl,
+        'regionId': regionId,
+        'regionName': regionName,
+        'districtId': districtId,
+        'districtName': districtName,
+        if (about != null) 'about': about,
+        if (experienceYears != null) 'experienceYears': experienceYears,
+        if (available != null) 'available': available,
+        'professions': professions.map((p) => p.toJson()).toList(),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        if (workPreference != null) 'workPreference': workPreference!.apiValue,
+        'hasDriverLicense': hasDriverLicense,
+        if (driverLicenseCategories != null) 'driverLicenseCategories': driverLicenseCategories,
+        'experiences': experiences.map((e) => e.toJson()).toList(),
+        if (availableUntil != null) 'availableUntil': availableUntil!.toIso8601String(),
+        if (ratingAverage != null) 'ratingAverage': ratingAverage,
+        'ratingCount': ratingCount,
+        'verified': verified,
+      };
 }

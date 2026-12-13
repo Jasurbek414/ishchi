@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../core/api_client.dart';
+import '../models/auth_models.dart';
 import '../models/enums.dart';
 import '../models/profile.dart';
 
@@ -153,5 +154,49 @@ class ProfileRepository {
       'startDate': fmt(startDate),
       if (endDate != null) 'endDate': fmt(endDate),
     };
+  }
+
+  Future<List<DeviceSession>> listSessions(String? currentRefreshToken) async {
+    final res = await _client.getListWithHeaders(
+      '/profile/sessions',
+      headers: currentRefreshToken != null && currentRefreshToken.isNotEmpty
+          ? {'X-Refresh-Token': currentRefreshToken}
+          : null,
+    );
+    return res.map((e) => DeviceSession.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<String> revokeSession(int sessionId) async {
+    final res = await _client.deleteReturningMap('/profile/sessions/$sessionId');
+    return res['message']?.toString() ?? 'Sessiya yopildi';
+  }
+
+  Future<String> revokeOtherSessions(String? currentRefreshToken) async {
+    final res = await _client.post(
+      '/profile/sessions/revoke-others',
+      data: currentRefreshToken != null && currentRefreshToken.isNotEmpty
+          ? {'refreshToken': currentRefreshToken}
+          : null,
+      headers: currentRefreshToken != null && currentRefreshToken.isNotEmpty
+          ? {'X-Refresh-Token': currentRefreshToken}
+          : null,
+    );
+    return res['message']?.toString() ?? 'Boshqa qurilmalar chiqarildi';
+  }
+
+  Future<PrivacySettings> getPrivacy() async {
+    final res = await _client.get('/profile/privacy');
+    return PrivacySettings.fromJson(res);
+  }
+
+  Future<PrivacySettings> updatePrivacy({
+    bool? showOnlineStatus,
+    bool? hidePhoneInSearch,
+  }) async {
+    final res = await _client.patch('/profile/privacy', data: {
+      if (showOnlineStatus != null) 'showOnlineStatus': showOnlineStatus,
+      if (hidePhoneInSearch != null) 'hidePhoneInSearch': hidePhoneInSearch,
+    });
+    return PrivacySettings.fromJson(res);
   }
 }

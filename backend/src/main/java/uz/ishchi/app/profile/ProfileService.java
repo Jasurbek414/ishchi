@@ -16,8 +16,10 @@ import uz.ishchi.app.profession.Profession;
 import uz.ishchi.app.profession.ProfessionRepository;
 import uz.ishchi.app.profession.dto.ProfessionResponse;
 import uz.ishchi.app.profile.dto.AvatarPresetDto;
+import uz.ishchi.app.profile.dto.PrivacySettingsDto;
 import uz.ishchi.app.profile.dto.ProfileResponse;
 import uz.ishchi.app.profile.dto.ProfileUpdateRequest;
+import uz.ishchi.app.profile.dto.UpdatePrivacyRequest;
 import uz.ishchi.app.profile.dto.UsernameCheckResponse;
 import uz.ishchi.app.profile.dto.WorkExperienceRequest;
 import uz.ishchi.app.profile.dto.WorkExperienceResponse;
@@ -389,6 +391,29 @@ public class ProfileService {
                 null, null, null,
                 null, p.getRatingAverage(), p.getRatingCount(), false
         );
+    }
+
+    @Transactional(readOnly = true)
+    public PrivacySettingsDto getPrivacySettings(User user) {
+        User stored = userRepository.findById(user.getId())
+                .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
+        return new PrivacySettingsDto(stored.isShowOnlineStatus(), stored.isHidePhoneInSearch());
+    }
+
+    @Transactional
+    public PrivacySettingsDto updatePrivacySettings(User user, UpdatePrivacyRequest request) {
+        User stored = userRepository.findById(user.getId())
+                .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
+        if (request != null) {
+            if (request.showOnlineStatus() != null) {
+                stored.setShowOnlineStatus(request.showOnlineStatus());
+            }
+            if (request.hidePhoneInSearch() != null) {
+                stored.setHidePhoneInSearch(request.hidePhoneInSearch());
+            }
+            userRepository.save(stored);
+        }
+        return new PrivacySettingsDto(stored.isShowOnlineStatus(), stored.isHidePhoneInSearch());
     }
 
     @Transactional

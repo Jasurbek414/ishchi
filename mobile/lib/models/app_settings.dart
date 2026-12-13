@@ -62,4 +62,25 @@ class AppSettings {
         jobPostingFeeStars: (json['jobPostingFeeStars'] as num?)?.toInt() ?? 20,
         jobViewFeeStars: (json['jobViewFeeStars'] as num?)?.toInt() ?? 5,
       );
+
+  Map<String, dynamic> toJson() => {
+        'walletEnabled': walletEnabled,
+        if (supportPhone != null) 'supportPhone': supportPhone,
+        if (supportEmail != null) 'supportEmail': supportEmail,
+        if (supportTelegram != null) 'supportTelegram': supportTelegram,
+        if (aboutText != null) 'aboutText': aboutText,
+        'jobPostingFeeEnabled': jobPostingFeeEnabled,
+        'jobPostingFee': jobPostingFee,
+        'jobViewFeeEnabled': jobViewFeeEnabled,
+        'jobViewFee': jobViewFee,
+        'defaultThemeMode': defaultThemeMode,
+        'defaultSeedColor': defaultSeedColor,
+        if (mapTileUrl != null) 'mapTileUrl': mapTileUrl,
+        if (mapAttribution != null) 'mapAttribution': mapAttribution,
+        'starsEnabled': starsEnabled,
+        'starPriceUzs': starPriceUzs,
+        'allowStarPayment': allowStarPayment,
+        'jobPostingFeeStars': jobPostingFeeStars,
+        'jobViewFeeStars': jobViewFeeStars,
+      };
 }

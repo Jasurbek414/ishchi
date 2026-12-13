@@ -411,7 +411,7 @@ public class ChatService {
                 peer.getId(),
                 fullName,
                 peer.getUsername(),
-                peer.getPhone(),
+                peer.isHidePhoneInSearch() ? maskPhone(peer.getPhone()) : peer.getPhone(),
                 avatarUrl,
                 peer.getRole().name(),
                 regionName,
@@ -433,7 +433,7 @@ public class ChatService {
                 u.getId(),
                 meta.name(),
                 meta.username(),
-                meta.phone(),
+                u.isHidePhoneInSearch() ? maskPhone(meta.phone()) : meta.phone(),
                 meta.avatarUrl(),
                 meta.roleLabel(),
                 meta.subtitle(),
@@ -441,6 +441,11 @@ public class ChatService {
                 effectiveLastSeen(u),
                 meta.workerProfileId()
         );
+    }
+
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 6) return "Yashirilgan";
+        return phone.substring(0, 4) + " ** *** ** " + phone.substring(phone.length() - 2);
     }
 
     private static String digitsOnly(String input) {

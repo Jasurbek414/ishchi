@@ -1,21 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-const _savedJobsKey = 'worker_saved_job_ids';
+import 'auth_provider.dart';
+import 'core_providers.dart';
 
 class SavedJobsNotifier extends Notifier<Set<int>> {
+  String _storageKey(int? userId) =>
+      userId == null ? 'worker_saved_job_ids' : 'worker_saved_job_ids_u$userId';
+
   @override
   Set<int> build() {
-    _load();
-    return const {};
-  }
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(_savedJobsKey) ?? const [];
-    final ids = raw.map(int.tryParse).whereType<int>().toSet();
-    if (ids.isNotEmpty) {
-      state = ids;
+    final userId = ref.watch(authNotifierProvider.select((s) => s.userId));
+    try {
+      final prefs = ref.read(sharedPreferencesProvider);
+      final raw = prefs.getStringList(_storageKey(userId)) ??
+          (userId != null ? prefs.getStringList('worker_saved_job_ids') : null) ??
+          const [];
+      return raw.map(int.tryParse).whereType<int>().toSet();
+    } catch (_) {
+      return const {};
     }
   }
 
@@ -25,8 +27,11 @@ class SavedJobsNotifier extends Notifier<Set<int>> {
       next.remove(jobId);
     }
     state = next;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_savedJobsKey, next.map((e) => e.toString()).toList());
+    try {
+      final userId = ref.read(authNotifierProvider).userId;
+      final prefs = ref.read(sharedPreferencesProvider);
+      await prefs.setStringList(_storageKey(userId), next.map((e) => e.toString()).toList());
+    } catch (_) {}
   }
 }
 

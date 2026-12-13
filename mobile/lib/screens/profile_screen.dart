@@ -479,6 +479,13 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                         const Divider(height: 1),
                         _MenuTile(
+                          icon: PhosphorIcons.shieldCheck(),
+                          label: 'Maxfiylik va xavfsizlik',
+                          subtitle: 'Qurilmalar, parol, PIN-kod va kesh',
+                          onTap: () => context.push('/profile/security'),
+                        ),
+                        const Divider(height: 1),
+                        _MenuTile(
                           icon: PhosphorIcons.lock(),
                           label: context.l10n.changePasswordMenu,
                           onTap: () => context.push('/profile/change-password'),

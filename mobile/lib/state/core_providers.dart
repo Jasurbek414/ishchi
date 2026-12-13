@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
+import '../core/local_cache.dart';
 import '../core/token_storage.dart';
 import '../data/auth_repository.dart';
 import '../data/employer_repository.dart';
@@ -32,6 +33,8 @@ final sharedPreferencesProvider = Provider<SharedPreferences>(
 );
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
+
+final localCacheProvider = Provider<LocalCache>((ref) => LocalCache(ref.watch(sharedPreferencesProvider)));
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   return ApiClient(ref.watch(tokenStorageProvider));

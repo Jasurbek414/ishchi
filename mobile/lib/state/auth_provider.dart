@@ -1,11 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/enums.dart';
+import 'app_lock_provider.dart';
+import 'app_settings_provider.dart';
+import 'chat_provider.dart';
 import 'core_providers.dart';
+import 'employer_providers.dart';
+import 'in_app_notification_provider.dart';
 import 'job_providers.dart';
 import 'profile_provider.dart';
-import 'employer_providers.dart';
 import 'promo_banner_providers.dart';
+import 'saved_jobs_provider.dart';
 import 'wallet_provider.dart';
 import 'worker_providers.dart';
 
@@ -30,7 +35,7 @@ class AuthState {
 class AuthNotifier extends StateNotifier<AuthState> {
   AuthNotifier(this._ref) : super(AuthState.initial) {
     _ref.read(apiClientProvider).onSessionExpired = () {
-      state = const AuthState(status: AuthStatus.unauthenticated);
+      _forceLocalSignOut();
     };
     _restore();
   }
@@ -39,21 +44,47 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> _restore() async {
     final storage = _ref.read(tokenStorageProvider);
-    // Allow splash screen to display cleanly without harsh snap/flash
     final results = await Future.wait([
       storage.accessToken,
       storage.role,
       storage.userId,
-      Future.delayed(const Duration(milliseconds: 1000)),
+      Future.delayed(const Duration(milliseconds: 220)),
     ]);
     final token = results[0] as String?;
     final roleStr = results[1] as String?;
     final userId = results[2] as int?;
+
     if (token != null && roleStr != null && userId != null) {
-      state = AuthState(status: AuthStatus.authenticated, role: UserRole.fromApi(roleStr), userId: userId);
+      // Proactively refresh an expired access token while still on splash so the
+      // home screen does not fire a burst of failing 401 calls.
+      final valid = await _ref.read(apiClientProvider).ensureFreshSession();
+      if (!valid) {
+        await _forceLocalSignOut();
+        return;
+      }
+      final updatedRole = (await storage.role) ?? roleStr;
+      final updatedUserId = (await storage.userId) ?? userId;
+      state = AuthState(
+        status: AuthStatus.authenticated,
+        role: UserRole.fromApi(updatedRole),
+        userId: updatedUserId,
+      );
     } else {
       state = const AuthState(status: AuthStatus.unauthenticated);
     }
+  }
+
+  Future<void> _forceLocalSignOut() async {
+    final prevUserId = state.userId;
+    await _ref.read(tokenStorageProvider).clear();
+    if (prevUserId != null) {
+      try {
+        await _ref.read(localCacheProvider).clearUser(prevUserId);
+      } catch (_) {}
+    }
+    _ref.read(appLockProvider.notifier).resetOnLogout();
+    _invalidateUserScopedProviders();
+    state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
   Future<void> login({required String phone, required String password}) async {
@@ -86,33 +117,27 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (refreshToken != null) {
       try {
         await _ref.read(authRepositoryProvider).logout(refreshToken);
-      } catch (_) {
-        // best-effort; local session is cleared regardless
-      }
+      } catch (_) {}
     }
-    await storage.clear();
-    _invalidateUserScopedProviders();
-    state = const AuthState(status: AuthStatus.unauthenticated);
+    await _forceLocalSignOut();
   }
 
   Future<void> deleteAccount() async {
     try {
       await _ref.read(authRepositoryProvider).deleteAccount();
-    } catch (_) {
-      // best-effort; local session is cleared regardless
-    }
-    final storage = _ref.read(tokenStorageProvider);
-    await storage.clear();
-    _invalidateUserScopedProviders();
-    state = const AuthState(status: AuthStatus.unauthenticated);
+    } catch (_) {}
+    await _forceLocalSignOut();
   }
 
-  /// Clears cached per-user data so a different account logging in on the same
-  /// app instance never shows the previous user's profile/wallet/jobs.
   void _invalidateUserScopedProviders() {
     _ref.invalidate(profileProvider);
     _ref.invalidate(walletProvider);
     _ref.invalidate(walletTransactionsProvider);
+    _ref.invalidate(starTransactionsProvider);
+    _ref.invalidate(chatThreadsProvider);
+    _ref.invalidate(savedJobsProvider);
+    _ref.invalidate(inAppNotificationsProvider);
+    _ref.invalidate(appSettingsProvider);
     _ref.invalidate(myJobsProvider);
     _ref.invalidate(jobsSearchProvider);
     _ref.invalidate(jobsMapProvider);

@@ -25,4 +25,13 @@ class WorkExperience {
         startDate: DateTime.parse(json['startDate'] as String),
         endDate: json['endDate'] != null ? DateTime.parse(json['endDate'] as String) : null,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'companyName': companyName,
+        'positionTitle': positionTitle,
+        if (description != null) 'description': description,
+        'startDate': startDate.toIso8601String(),
+        if (endDate != null) 'endDate': endDate!.toIso8601String(),
+      };
 }

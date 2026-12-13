@@ -9,12 +9,16 @@ import uz.ishchi.app.auth.AuthService;
 import uz.ishchi.app.auth.dto.AuthResponse;
 import uz.ishchi.app.auth.dto.ChangePasswordRequest;
 import uz.ishchi.app.auth.dto.MessageResponse;
+import uz.ishchi.app.auth.dto.RefreshRequest;
+import uz.ishchi.app.auth.dto.SessionDto;
 import uz.ishchi.app.auth.dto.SwitchRoleRequest;
 import uz.ishchi.app.profile.dto.AvatarPresetDto;
 import uz.ishchi.app.profile.dto.PresetAvatarRequest;
+import uz.ishchi.app.profile.dto.PrivacySettingsDto;
 import uz.ishchi.app.profile.dto.ProfileResponse;
 import java.util.List;
 import uz.ishchi.app.profile.dto.ProfileUpdateRequest;
+import uz.ishchi.app.profile.dto.UpdatePrivacyRequest;
 import uz.ishchi.app.profile.dto.UsernameCheckResponse;
 import uz.ishchi.app.profile.dto.WorkExperienceRequest;
 import uz.ishchi.app.security.UserPrincipal;
@@ -52,8 +56,47 @@ public class ProfileController {
 
     @PostMapping("/change-password")
     public MessageResponse changePassword(@AuthenticationPrincipal UserPrincipal principal,
+                                           @RequestHeader(value = "X-Refresh-Token", required = false) String refreshToken,
                                            @Valid @RequestBody ChangePasswordRequest request) {
-        return authService.changePassword(principal.getUser(), request.currentPassword(), request.newPassword());
+        return authService.changePassword(
+                principal.getUser(),
+                request.currentPassword(),
+                request.newPassword(),
+                refreshToken
+        );
+    }
+
+    @GetMapping("/sessions")
+    public List<SessionDto> listSessions(@AuthenticationPrincipal UserPrincipal principal,
+                                          @RequestHeader(value = "X-Refresh-Token", required = false) String refreshToken) {
+        return authService.listSessions(principal.getUser(), refreshToken);
+    }
+
+    @DeleteMapping("/sessions/{sessionId}")
+    public MessageResponse revokeSession(@AuthenticationPrincipal UserPrincipal principal,
+                                         @PathVariable Long sessionId) {
+        return authService.revokeSession(principal.getUser(), sessionId);
+    }
+
+    @PostMapping("/sessions/revoke-others")
+    public MessageResponse revokeOtherSessions(@AuthenticationPrincipal UserPrincipal principal,
+                                               @RequestHeader(value = "X-Refresh-Token", required = false) String headerToken,
+                                               @RequestBody(required = false) RefreshRequest body) {
+        String keep = headerToken != null && !headerToken.isBlank()
+                ? headerToken
+                : (body != null ? body.refreshToken() : null);
+        return authService.revokeOtherSessions(principal.getUser(), keep);
+    }
+
+    @GetMapping("/privacy")
+    public PrivacySettingsDto getPrivacy(@AuthenticationPrincipal UserPrincipal principal) {
+        return profileService.getPrivacySettings(principal.getUser());
+    }
+
+    @PatchMapping("/privacy")
+    public PrivacySettingsDto updatePrivacy(@AuthenticationPrincipal UserPrincipal principal,
+                                            @RequestBody(required = false) UpdatePrivacyRequest request) {
+        return profileService.updatePrivacySettings(principal.getUser(), request);
     }
 
     @PostMapping("/switch-role")

@@ -12,4 +12,11 @@ class Profession {
         category: json['category'] as String,
         active: json['active'] as bool? ?? true,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'category': category,
+        'active': active,
+      };
 }

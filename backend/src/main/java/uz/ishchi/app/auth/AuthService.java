@@ -1,9 +1,12 @@
 package uz.ishchi.app.auth;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import uz.ishchi.app.auth.dto.*;
 import uz.ishchi.app.common.OtpPurpose;
 import uz.ishchi.app.common.Role;
@@ -174,7 +177,7 @@ public class AuthService {
         if (!user.isVerified()) {
             throw ApiException.forbidden("Avval telefon raqamingizni tasdiqlang", "ACCOUNT_NOT_VERIFIED");
         }
-        return issueTokens(user);
+        return issueTokens(user, stored.getDeviceName(), stored.getPlatform());
     }
 
     @Transactional
@@ -233,6 +236,11 @@ public class AuthService {
      */
     @Transactional
     public MessageResponse changePassword(User user, String currentPassword, String newPassword) {
+        return changePassword(user, currentPassword, newPassword, null);
+    }
+
+    @Transactional
+    public MessageResponse changePassword(User user, String currentPassword, String newPassword, String keepRefreshToken) {
         User stored = userRepository.findById(user.getId())
                 .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
         if (!passwordEncoder.matches(currentPassword, stored.getPasswordHash())) {
@@ -242,8 +250,71 @@ public class AuthService {
             throw ApiException.badRequest("Yangi parol joriy paroldan farq qilishi kerak");
         }
         stored.setPasswordHash(passwordEncoder.encode(newPassword));
-        refreshTokenRepository.revokeAllForUser(stored.getId());
+        Long keepId = null;
+        if (keepRefreshToken != null && !keepRefreshToken.isBlank()) {
+            keepId = refreshTokenRepository.findByTokenHashAndRevokedFalse(TokenHasher.hash(keepRefreshToken))
+                    .filter(rt -> rt.getUser().getId().equals(stored.getId()))
+                    .map(RefreshToken::getId)
+                    .orElse(null);
+        }
+        if (keepId != null) {
+            refreshTokenRepository.revokeAllExceptForUser(stored.getId(), keepId);
+        } else {
+            refreshTokenRepository.revokeAllForUser(stored.getId());
+        }
         return new MessageResponse("Parol muvaffaqiyatli o'zgartirildi");
+    }
+
+    @Transactional(readOnly = true)
+    public List<SessionDto> listSessions(User user, String currentRefreshToken) {
+        String currentHash = (currentRefreshToken != null && !currentRefreshToken.isBlank())
+                ? TokenHasher.hash(currentRefreshToken)
+                : null;
+        List<RefreshToken> active = refreshTokenRepository
+                .findByUserIdAndRevokedFalseAndExpiresAtAfterOrderByLastUsedAtDescCreatedAtDesc(
+                        user.getId(), Instant.now());
+        return active.stream()
+                .map(rt -> new SessionDto(
+                        rt.getId(),
+                        rt.getDeviceName() != null && !rt.getDeviceName().isBlank()
+                                ? rt.getDeviceName()
+                                : "Noma'lum qurilma",
+                        rt.getPlatform() != null && !rt.getPlatform().isBlank() ? rt.getPlatform() : "Ilova",
+                        maskIp(rt.getIpAddress()),
+                        rt.getCreatedAt(),
+                        rt.getLastUsedAt() != null ? rt.getLastUsedAt() : rt.getCreatedAt(),
+                        rt.getExpiresAt(),
+                        currentHash != null && currentHash.equals(rt.getTokenHash())
+                ))
+                .toList();
+    }
+
+    @Transactional
+    public MessageResponse revokeSession(User user, Long sessionId) {
+        RefreshToken token = refreshTokenRepository.findById(sessionId)
+                .orElseThrow(() -> ApiException.notFound("Sessiya topilmadi"));
+        if (!token.getUser().getId().equals(user.getId())) {
+            throw ApiException.forbidden("Bu sessiyani yopishga ruxsat yo'q");
+        }
+        token.setRevoked(true);
+        return new MessageResponse("Qurilma sessiyasi yopildi");
+    }
+
+    @Transactional
+    public MessageResponse revokeOtherSessions(User user, String currentRefreshToken) {
+        if (currentRefreshToken != null && !currentRefreshToken.isBlank()) {
+            Long keepId = refreshTokenRepository
+                    .findByTokenHashAndRevokedFalse(TokenHasher.hash(currentRefreshToken))
+                    .filter(rt -> rt.getUser().getId().equals(user.getId()))
+                    .map(RefreshToken::getId)
+                    .orElse(null);
+            if (keepId != null) {
+                refreshTokenRepository.revokeAllExceptForUser(user.getId(), keepId);
+                return new MessageResponse("Boshqa barcha qurilmalar chiqarildi");
+            }
+        }
+        refreshTokenRepository.revokeAllForUser(user.getId());
+        return new MessageResponse("Barcha qurilmalar chiqarildi");
     }
 
     /**
@@ -362,6 +433,10 @@ public class AuthService {
     }
 
     private AuthResponse issueTokens(User user) {
+        return issueTokens(user, null, null);
+    }
+
+    private AuthResponse issueTokens(User user, String inheritedDeviceName, String inheritedPlatform) {
         String accessToken = jwtService.generateAccessToken(user.getId(), user.getPhone(), user.getRole());
         String rawRefreshToken = TokenHasher.generateRawToken();
         RefreshToken refreshToken = new RefreshToken(
@@ -369,7 +444,72 @@ public class AuthService {
                 TokenHasher.hash(rawRefreshToken),
                 Instant.now().plus(jwtService.refreshTokenTtlDays(), ChronoUnit.DAYS)
         );
+        ClientMeta meta = extractClientMeta();
+        refreshToken.setDeviceName(meta.deviceName() != null ? meta.deviceName() : inheritedDeviceName);
+        refreshToken.setPlatform(meta.platform() != null ? meta.platform() : inheritedPlatform);
+        refreshToken.setIpAddress(meta.ipAddress());
+        refreshToken.setLastUsedAt(Instant.now());
         refreshTokenRepository.save(refreshToken);
         return new AuthResponse(accessToken, rawRefreshToken, user.getId(), user.getRole());
+    }
+
+    private record ClientMeta(String deviceName, String platform, String ipAddress) {}
+
+    private ClientMeta extractClientMeta() {
+        try {
+            if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
+                return new ClientMeta(null, null, null);
+            }
+            HttpServletRequest req = attrs.getRequest();
+            String device = truncate(req.getHeader("X-Device-Name"), 120);
+            String platform = truncate(req.getHeader("X-Device-Platform"), 40);
+            String ua = req.getHeader("User-Agent");
+            if ((device == null || device.isBlank()) && ua != null && !ua.isBlank()) {
+                device = summarizeUserAgent(ua);
+            }
+            if ((platform == null || platform.isBlank()) && ua != null) {
+                String lower = ua.toLowerCase();
+                if (lower.contains("android")) platform = "Android";
+                else if (lower.contains("iphone") || lower.contains("ipad") || lower.contains("darwin")) platform = "iOS";
+                else if (lower.contains("windows") || lower.contains("macintosh") || lower.contains("linux")) platform = "Web/Desktop";
+            }
+            String ip = firstHeaderIp(req.getHeader("CF-Connecting-IP"));
+            if (ip == null) ip = firstHeaderIp(req.getHeader("X-Forwarded-For"));
+            if (ip == null) ip = req.getRemoteAddr();
+            return new ClientMeta(device, platform, truncate(ip, 64));
+        } catch (Exception e) {
+            return new ClientMeta(null, null, null);
+        }
+    }
+
+    private static String summarizeUserAgent(String ua) {
+        String lower = ua.toLowerCase();
+        if (lower.contains("dart/")) return "Ishchi Mobil Ilova";
+        if (lower.contains("android")) return "Android Qurilma";
+        if (lower.contains("iphone")) return "iPhone";
+        if (lower.contains("ipad")) return "iPad";
+        return truncate(ua, 60);
+    }
+
+    private static String firstHeaderIp(String header) {
+        if (header == null || header.isBlank()) return null;
+        int comma = header.indexOf(',');
+        return (comma > 0 ? header.substring(0, comma) : header).trim();
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) return null;
+        String trimmed = s.trim();
+        if (trimmed.isEmpty()) return null;
+        return trimmed.length() <= max ? trimmed : trimmed.substring(0, max);
+    }
+
+    private static String maskIp(String ip) {
+        if (ip == null || ip.isBlank()) return "Noma'lum";
+        int lastDot = ip.lastIndexOf('.');
+        if (lastDot > 0) {
+            return ip.substring(0, lastDot) + ".*";
+        }
+        return ip.length() > 12 ? ip.substring(0, 12) + "..." : ip;
     }
 }
