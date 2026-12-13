@@ -20,4 +20,11 @@ public interface ChatThreadRepository extends JpaRepository<ChatThread, Long> {
 
     @EntityGraph(attributePaths = {"user1", "user2", "job"})
     Optional<ChatThread> findWithUsersById(Long id);
+
+    @Query("""
+            select distinct case when t.user1.id = :userId then t.user2.id else t.user1.id end
+            from ChatThread t
+            where t.user1.id = :userId or t.user2.id = :userId
+            """)
+    List<Long> findPeerIdsForUser(@Param("userId") Long userId);
 }

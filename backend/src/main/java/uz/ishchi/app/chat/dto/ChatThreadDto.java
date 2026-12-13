@@ -14,6 +14,7 @@ public record ChatThreadDto(
         String peerRole,
         boolean peerOnline,
         Instant peerLastSeenAt,
+        boolean peerTyping,
         Long jobId,
         String orderCode,
         String orderTitle,

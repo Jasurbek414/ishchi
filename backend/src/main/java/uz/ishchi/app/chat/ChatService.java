@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import uz.ishchi.app.chat.dto.*;
+import uz.ishchi.app.chat.ws.ChatPresenceService;
 import uz.ishchi.app.common.FileStorageService;
 import uz.ishchi.app.common.JobStatus;
 import uz.ishchi.app.common.Role;
@@ -40,6 +41,7 @@ public class ChatService {
     private final FileStorageService fileStorageService;
     private final NotificationService notificationService;
     private final WalletService walletService;
+    private final ChatPresenceService chatPresenceService;
 
     private record PeerMeta(
             String name,
@@ -61,8 +63,22 @@ public class ChatService {
     }
 
     private boolean isOnline(User peer) {
+        if (chatPresenceService != null) {
+            return chatPresenceService.isOnline(peer);
+        }
         return peer != null && peer.getLastSeenAt() != null
                 && Duration.between(peer.getLastSeenAt(), Instant.now()).compareTo(ONLINE_WINDOW) <= 0;
+    }
+
+    private Instant effectiveLastSeen(User peer) {
+        if (chatPresenceService != null) {
+            return chatPresenceService.effectiveLastSeen(peer);
+        }
+        return peer != null ? peer.getLastSeenAt() : null;
+    }
+
+    private boolean isPeerTyping(Long threadId, Long peerUserId) {
+        return chatPresenceService != null && chatPresenceService.isPeerTyping(threadId, peerUserId);
     }
 
     private Map<Long, PeerMeta> resolvePeerMetas(Collection<User> users) {
@@ -173,7 +189,8 @@ public class ChatService {
                 meta.avatarUrl(),
                 meta.roleLabel(),
                 isOnline(peer),
-                peer.getLastSeenAt(),
+                effectiveLastSeen(peer),
+                isPeerTyping(t.getId(), peer.getId()),
                 job != null ? job.getId() : null,
                 job != null ? "Buyurtma #" + job.getId() : null,
                 orderTitle,
@@ -407,7 +424,7 @@ public class ChatService {
                 professions,
                 wp != null ? wp.getId() : null,
                 isOnline(peer),
-                peer.getLastSeenAt()
+                effectiveLastSeen(peer)
         );
     }
 
@@ -421,7 +438,7 @@ public class ChatService {
                 meta.roleLabel(),
                 meta.subtitle(),
                 isOnline(u),
-                u.getLastSeenAt(),
+                effectiveLastSeen(u),
                 meta.workerProfileId()
         );
     }
@@ -565,7 +582,14 @@ public class ChatService {
     public List<ChatMessageDto> getMessages(User currentUser, Long threadId, int page, int size) {
         touchLastSeen(currentUser);
         ChatThread thread = requireParticipant(threadId, currentUser.getId());
-        messageRepository.markThreadMessagesRead(thread.getId(), currentUser.getId());
+        int updated = messageRepository.markThreadMessagesRead(thread.getId(), currentUser.getId());
+        if (updated > 0 && chatPresenceService != null) {
+            chatPresenceService.pushReadReceiptAfterCommit(
+                    thread.getId(),
+                    thread.peerOf(currentUser.getId()).getId(),
+                    currentUser.getId()
+            );
+        }
 
         List<ChatMessage> list = messageRepository.findByThreadOrderByCreatedAsc(
                 thread.getId(), PageRequest.of(page, Math.min(size, 200)));
@@ -625,7 +649,13 @@ public class ChatService {
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();
         metas.forEach((k, v) -> names.put(k, v.name()));
-        return toMessageDto(m, currentUser.getId(), names);
+        ChatMessageDto dto = toMessageDto(m, currentUser.getId(), names);
+        if (chatPresenceService != null) {
+            User peer = thread.peerOf(currentUser.getId());
+            ChatMessageDto peerDto = toMessageDto(m, peer.getId(), names);
+            chatPresenceService.pushMessageAfterCommit(thread.getId(), currentUser.getId(), peer.getId(), peerDto);
+        }
+        return dto;
     }
 
     @Transactional
@@ -663,7 +693,13 @@ public class ChatService {
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();
         metas.forEach((k, v) -> names.put(k, v.name()));
-        return toMessageDto(m, currentUser.getId(), names);
+        ChatMessageDto dto = toMessageDto(m, currentUser.getId(), names);
+        if (chatPresenceService != null) {
+            User peer = thread.peerOf(currentUser.getId());
+            ChatMessageDto peerDto = toMessageDto(m, peer.getId(), names);
+            chatPresenceService.pushMessageAfterCommit(thread.getId(), currentUser.getId(), peer.getId(), peerDto);
+        }
+        return dto;
     }
 
     private void notifyPeer(User sender, ChatThread thread, ChatMessage msg) {
@@ -708,7 +744,13 @@ public class ChatService {
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();
         metas.forEach((k, v) -> names.put(k, v.name()));
-        return toMessageDto(m, currentUser.getId(), names);
+        ChatMessageDto dto = toMessageDto(m, currentUser.getId(), names);
+        if (chatPresenceService != null) {
+            User peer = thread.peerOf(currentUser.getId());
+            ChatMessageDto peerDto = toMessageDto(m, peer.getId(), names);
+            chatPresenceService.pushMessageUpdatedAfterCommit(thread.getId(), currentUser.getId(), peer.getId(), peerDto);
+        }
+        return dto;
     }
 
     @Transactional
@@ -728,14 +770,46 @@ public class ChatService {
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();
         metas.forEach((k, v) -> names.put(k, v.name()));
-        return toMessageDto(m, currentUser.getId(), names);
+        ChatMessageDto dto = toMessageDto(m, currentUser.getId(), names);
+        if (chatPresenceService != null) {
+            User peer = thread.peerOf(currentUser.getId());
+            ChatMessageDto peerDto = toMessageDto(m, peer.getId(), names);
+            chatPresenceService.pushMessageUpdatedAfterCommit(thread.getId(), currentUser.getId(), peer.getId(), peerDto);
+        }
+        return dto;
     }
 
     @Transactional
     public void markThreadRead(User currentUser, Long threadId) {
         touchLastSeen(currentUser);
-        requireParticipant(threadId, currentUser.getId());
-        messageRepository.markThreadMessagesRead(threadId, currentUser.getId());
+        ChatThread thread = requireParticipant(threadId, currentUser.getId());
+        int updated = messageRepository.markThreadMessagesRead(threadId, currentUser.getId());
+        if (updated > 0 && chatPresenceService != null) {
+            chatPresenceService.pushReadReceiptAfterCommit(
+                    threadId,
+                    thread.peerOf(currentUser.getId()).getId(),
+                    currentUser.getId()
+            );
+        }
+    }
+
+    @Transactional
+    public void setTyping(User currentUser, Long threadId, boolean typing) {
+        touchLastSeen(currentUser);
+        ChatThread thread = requireParticipant(threadId, currentUser.getId());
+        if (chatPresenceService != null) {
+            User peer = thread.peerOf(currentUser.getId());
+            chatPresenceService.setTyping(threadId, currentUser.getId(), peer.getId(), typing);
+        }
+    }
+
+    @Transactional
+    public void setPresence(User currentUser, boolean online) {
+        if (chatPresenceService != null) {
+            chatPresenceService.setExplicitPresence(currentUser.getId(), online);
+        } else if (online) {
+            touchLastSeen(currentUser);
+        }
     }
 
     @Transactional

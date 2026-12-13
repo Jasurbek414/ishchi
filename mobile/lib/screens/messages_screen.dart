@@ -12,6 +12,7 @@ import '../widgets/async_view.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/chat_contacts_sheet.dart';
 import '../widgets/chat_peer_profile_sheet.dart';
+import '../widgets/chat_typing_label.dart';
 import '../widgets/user_avatar.dart';
 
 class MessagesScreen extends ConsumerStatefulWidget {
@@ -1003,34 +1004,38 @@ class _ThreadTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        if (thread.lastMessageIsImage) ...[
-                          Icon(PhosphorIconsRegular.image, size: 15, color: subColor),
-                          const SizedBox(width: 5),
-                        ] else if (thread.lastMessageIsLocation) ...[
-                          Icon(PhosphorIconsRegular.mapPin, size: 15, color: subColor),
-                          const SizedBox(width: 5),
-                        ] else if (thread.lastMessageFromMe) ...[
-                          Icon(
-                            thread.lastMessageRead ? Icons.done_all_rounded : Icons.done_rounded,
-                            size: 16,
-                            color: thread.lastMessageRead ? const Color(0xFF16A34A) : subColor,
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        Expanded(
-                          child: Text(
-                            thread.lastMessagePreview.isEmpty
-                                ? (thread.orderTitle ?? 'Suhbat ochildi')
-                                : thread.lastMessagePreview,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: hasUnread ? titleColor : subColor,
-                              fontWeight: hasUnread ? FontWeight.w500 : FontWeight.w400,
+                        if (thread.peerTyping)
+                          const Expanded(child: ChatTypingLabel(fontSize: 13.5))
+                        else ...[
+                          if (thread.lastMessageIsImage) ...[
+                            Icon(PhosphorIconsRegular.image, size: 15, color: subColor),
+                            const SizedBox(width: 5),
+                          ] else if (thread.lastMessageIsLocation) ...[
+                            Icon(PhosphorIconsRegular.mapPin, size: 15, color: subColor),
+                            const SizedBox(width: 5),
+                          ] else if (thread.lastMessageFromMe) ...[
+                            Icon(
+                              thread.lastMessageRead ? Icons.done_all_rounded : Icons.done_rounded,
+                              size: 16,
+                              color: thread.lastMessageRead ? const Color(0xFF16A34A) : subColor,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          Expanded(
+                            child: Text(
+                              thread.lastMessagePreview.isEmpty
+                                  ? (thread.orderTitle ?? 'Suhbat ochildi')
+                                  : thread.lastMessagePreview,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: hasUnread ? titleColor : subColor,
+                                fontWeight: hasUnread ? FontWeight.w500 : FontWeight.w400,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                         if (hasUnread) ...[
                           const SizedBox(width: 8),
                           Container(

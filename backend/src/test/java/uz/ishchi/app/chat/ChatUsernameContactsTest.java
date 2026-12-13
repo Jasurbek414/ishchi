@@ -8,6 +8,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
+import uz.ishchi.app.chat.ws.ChatPresenceService;
 import uz.ishchi.app.common.FileStorageService;
 import uz.ishchi.app.common.Role;
 import uz.ishchi.app.common.exception.ApiException;
@@ -49,6 +50,7 @@ class ChatUsernameContactsTest {
     @Mock private FileStorageService fileStorageService;
     @Mock private NotificationService notificationService;
     @Mock private WalletService walletService;
+    @Mock private ChatPresenceService chatPresenceService;
 
     @Mock private WorkExperienceRepository workExperienceRepository;
     @Mock private RegionRepository regionRepository;
@@ -66,7 +68,7 @@ class ChatUsernameContactsTest {
         chatService = new ChatService(
                 threadRepository, messageRepository, userRepository,
                 workerProfileRepository, employerProfileRepository,
-                jobRepository, fileStorageService, notificationService, walletService);
+                jobRepository, fileStorageService, notificationService, walletService, chatPresenceService);
 
         profileService = new ProfileService(
                 workerProfileRepository, employerProfileRepository, workExperienceRepository,

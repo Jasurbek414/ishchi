@@ -14,6 +14,7 @@ import '../models/enums.dart';
 import '../state/auth_provider.dart';
 import '../state/chat_provider.dart';
 import '../widgets/chat_peer_profile_sheet.dart';
+import '../widgets/chat_typing_label.dart';
 import '../widgets/user_avatar.dart';
 import 'location_picker_screen.dart';
 
@@ -36,13 +37,32 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   bool _showEmojiBar = false;
   bool _sending = false;
   int _lastRenderedCount = 0;
+  StateController<int?>? _activeThreadCtrl;
 
   static const _quickEmojis = <String>[
     '👍', '🤝', '👋', '✅', '👌', '🙏', '😊', '📍', '🔧', '⚡', '📅', '💬', '⭐', '❤️',
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _activeThreadCtrl = ref.read(activeChatThreadIdProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _activeThreadCtrl?.state = widget.threadId;
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    final ctrl = _activeThreadCtrl;
+    final tid = widget.threadId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (ctrl != null && ctrl.state == tid) {
+        ctrl.state = null;
+      }
+    });
     _inputController.dispose();
     _scrollController.dispose();
     _inputFocus.dispose();
@@ -345,20 +365,22 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                                 color: isDark ? Colors.white : const Color(0xFF0F172A),
                               ),
                             ),
-                            Text(
-                              (thread.peerUsername != null && thread.peerUsername!.isNotEmpty)
-                                  ? '@${thread.peerUsername} • ${thread.lastSeenText}'
-                                  : thread.lastSeenText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: thread.isOnline
-                                    ? const Color(0xFF16A34A)
-                                    : (isDark ? Colors.white54 : const Color(0xFF64748B)),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
+                            thread.peerTyping
+                                ? const ChatTypingLabel(fontSize: 12)
+                                : Text(
+                                    (thread.peerUsername != null && thread.peerUsername!.isNotEmpty)
+                                        ? '@${thread.peerUsername} • ${thread.lastSeenText}'
+                                        : thread.lastSeenText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: thread.isOnline
+                                          ? const Color(0xFF16A34A)
+                                          : (isDark ? Colors.white54 : const Color(0xFF64748B)),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
                           ],
                         ),
                       ),
@@ -718,7 +740,10 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                               focusNode: _inputFocus,
                               minLines: 1,
                               maxLines: 4,
-                              onChanged: (_) => setState(() {}),
+                              onChanged: (val) {
+                                setState(() {});
+                                ref.read(chatMessagesProvider(widget.threadId).notifier).onTextChanged(val);
+                              },
                               textInputAction: TextInputAction.send,
                               onSubmitted: (_) => _submitText(),
                               decoration: const InputDecoration(

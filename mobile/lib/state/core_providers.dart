@@ -19,6 +19,7 @@ import '../data/profile_repository.dart';
 import '../data/promo_banner_repository.dart';
 import '../data/wallet_repository.dart';
 import '../data/worker_repository.dart';
+import '../data/chat_realtime_client.dart';
 import '../data/chat_repository.dart';
 import '../data/contract_repository.dart';
 
@@ -81,6 +82,12 @@ final reportRepositoryProvider =
 
 final chatRepositoryProvider =
     Provider<ChatRepository>((ref) => ChatRepository(ref.watch(apiClientProvider)));
+
+final chatRealtimeProvider = Provider<ChatRealtimeClient>((ref) {
+  final client = ChatRealtimeClient(ref.watch(tokenStorageProvider));
+  ref.onDispose(client.dispose);
+  return client;
+});
 
 final geoRepositoryProvider = Provider<GeoRepository>((ref) => GeoRepository(ref.watch(apiClientProvider)));
 

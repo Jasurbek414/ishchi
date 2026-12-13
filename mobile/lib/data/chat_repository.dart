@@ -137,4 +137,12 @@ class ChatRepository {
   Future<void> toggleArchive(int threadId) async {
     await _client.post('/chats/threads/$threadId/archive');
   }
+
+  Future<void> setTyping(int threadId, bool typing) async {
+    await _client.post('/chats/threads/$threadId/typing', data: {'typing': typing});
+  }
+
+  Future<void> setPresence(bool online) async {
+    await _client.post('/chats/presence', data: {'online': online});
+  }
 }

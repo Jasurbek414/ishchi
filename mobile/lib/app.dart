@@ -8,15 +8,58 @@ import 'core/router.dart';
 import 'core/theme.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'state/auth_provider.dart';
+import 'state/core_providers.dart';
 import 'state/locale_provider.dart';
 import 'state/push_token_provider.dart';
 import 'state/theme_provider.dart';
 
-class IshchiApp extends ConsumerWidget {
+class IshchiApp extends ConsumerStatefulWidget {
   const IshchiApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<IshchiApp> createState() => _IshchiAppState();
+}
+
+class _IshchiAppState extends ConsumerState<IshchiApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(authNotifierProvider).status == AuthStatus.authenticated) {
+        ref.read(chatRealtimeProvider).connect();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final isAuthed = ref.read(authNotifierProvider).status == AuthStatus.authenticated;
+    if (!isAuthed) return;
+    final realtime = ref.read(chatRealtimeProvider);
+    switch (state) {
+      case AppLifecycleState.resumed:
+        realtime.connect();
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+        realtime.disconnect();
+        break;
+      case AppLifecycleState.inactive:
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     final themeState = ref.watch(themeProvider);
     final language = ref.watch(localeProvider);
@@ -24,9 +67,12 @@ class IshchiApp extends ConsumerWidget {
     ref.listen(authNotifierProvider, (previous, next) {
       if (next.status == AuthStatus.authenticated) {
         ref.read(pushTokenSyncProvider).sync();
+        ref.read(chatRealtimeProvider).connect();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           PushNotifications.checkPendingNavigation();
         });
+      } else if (next.status == AuthStatus.unauthenticated) {
+        ref.read(chatRealtimeProvider).disconnect();
       }
     });
 

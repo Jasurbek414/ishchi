@@ -83,6 +83,21 @@ public class ChatController {
         chatService.toggleArchive(principal.getUser(), threadId);
     }
 
+    @PostMapping("/threads/{threadId}/typing")
+    public void setTyping(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long threadId,
+            @RequestBody TypingRequest request) {
+        chatService.setTyping(principal.getUser(), threadId, request != null && request.typing());
+    }
+
+    @PostMapping("/presence")
+    public void setPresence(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody PresenceRequest request) {
+        chatService.setPresence(principal.getUser(), request != null && request.online());
+    }
+
     @GetMapping("/threads/{threadId}/messages")
     public List<ChatMessageDto> getMessages(
             @AuthenticationPrincipal UserPrincipal principal,

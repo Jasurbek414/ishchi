@@ -73,6 +73,33 @@ class ChatMessageItem {
     return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
+  ChatMessageItem copyWith({
+    String? text,
+    bool? isRead,
+    bool? edited,
+    bool? deleted,
+  }) {
+    return ChatMessageItem(
+      id: id,
+      threadId: threadId,
+      senderId: senderId,
+      isMe: isMe,
+      type: type,
+      createdAt: createdAt,
+      text: text ?? this.text,
+      mediaUrl: deleted == true ? null : mediaUrl,
+      locationAddress: deleted == true ? null : locationAddress,
+      latitude: deleted == true ? null : latitude,
+      longitude: deleted == true ? null : longitude,
+      isRead: isRead ?? this.isRead,
+      edited: edited ?? this.edited,
+      deleted: deleted ?? this.deleted,
+      replyToId: replyToId,
+      replyToSenderName: replyToSenderName,
+      replyToPreview: replyToPreview,
+    );
+  }
+
   factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
     return ChatMessageItem(
       id: (json['id'] as num).toInt(),
@@ -109,6 +136,7 @@ class ChatThread {
     this.peerRole,
     this.isOnline = false,
     this.peerLastSeenAt,
+    this.peerTyping = false,
     this.jobId,
     this.orderCode,
     this.orderTitle,
@@ -132,6 +160,7 @@ class ChatThread {
   final String? peerRole;
   final bool isOnline;
   final DateTime? peerLastSeenAt;
+  final bool peerTyping;
   final int? jobId;
   final String? orderCode;
   final String? orderTitle;
@@ -177,6 +206,9 @@ class ChatThread {
   }
 
   ChatThread copyWith({
+    bool? isOnline,
+    DateTime? peerLastSeenAt,
+    bool? peerTyping,
     int? unreadCount,
     bool? archived,
     String? lastMessagePreview,
@@ -193,8 +225,9 @@ class ChatThread {
       peerPhone: peerPhone,
       peerAvatarUrl: peerAvatarUrl,
       peerRole: peerRole,
-      isOnline: isOnline,
-      peerLastSeenAt: peerLastSeenAt,
+      isOnline: isOnline ?? this.isOnline,
+      peerLastSeenAt: peerLastSeenAt ?? this.peerLastSeenAt,
+      peerTyping: peerTyping ?? this.peerTyping,
       jobId: jobId,
       orderCode: orderCode,
       orderTitle: orderTitle,
@@ -223,6 +256,7 @@ class ChatThread {
       peerLastSeenAt: json['peerLastSeenAt'] != null
           ? DateTime.tryParse(json['peerLastSeenAt'].toString())
           : null,
+      peerTyping: json['peerTyping'] == true,
       jobId: (json['jobId'] as num?)?.toInt(),
       orderCode: json['orderCode']?.toString(),
       orderTitle: json['orderTitle']?.toString(),
