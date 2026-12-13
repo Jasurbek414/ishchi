@@ -285,9 +285,14 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                     ),
                   )
                 : ListView.separated(
-                    padding: EdgeInsets.fromLTRB(12, 8, 12, 16 + bottomNavClearance(context)),
+                    padding: EdgeInsets.fromLTRB(0, 4, 0, 16 + bottomNavClearance(context)),
                     itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 4),
+                    separatorBuilder: (_, __) => Divider(
+                      height: 1,
+                      indent: 84,
+                      endIndent: 16,
+                      color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+                    ),
                     itemBuilder: (_, i) {
                       final thread = filtered[i];
                       return _ThreadTile(
@@ -401,21 +406,13 @@ class _ThreadTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasUnread = thread.unreadCount > 0;
     final rowBg = hasUnread
-        ? (isDark ? const Color(0xFF1A2538) : const Color(0xFFF2F6FF))
-        : (isDark ? const Color(0xFF141820) : Colors.white);
-    final rowBorder = hasUnread
-        ? (isDark ? const Color(0xFF2B4166) : const Color(0xFFDCE7FE))
-        : (isDark ? Colors.white10 : const Color(0xFFF1F5F9));
+        ? (isDark ? const Color(0xFF1A2538) : const Color(0xFFF3F7FD))
+        : Colors.transparent;
     final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final subColor = isDark ? Colors.white60 : const Color(0xFF475569);
 
     return Material(
       color: rowBg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: rowBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         onLongPress: () {
@@ -447,7 +444,7 @@ class _ThreadTile extends StatelessWidget {
           );
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
               Stack(
@@ -458,8 +455,8 @@ class _ThreadTile extends StatelessWidget {
                       right: 1,
                       bottom: 1,
                       child: Container(
-                        width: 12,
-                        height: 12,
+                        width: 11,
+                        height: 11,
                         decoration: BoxDecoration(
                           color: const Color(0xFF22C55E),
                           shape: BoxShape.circle,
@@ -472,7 +469,7 @@ class _ThreadTile extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,7 +482,7 @@ class _ThreadTile extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 15.5,
                               fontWeight: FontWeight.w700,
                               color: titleColor,
                             ),
@@ -495,27 +492,14 @@ class _ThreadTile extends StatelessWidget {
                         Text(
                           thread.timeLabel,
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12,
                             color: hasUnread ? const Color(0xFF0B4DBB) : subColor,
-                            fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
-                    if (thread.orderCode != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        '${thread.orderCode}${thread.orderTitle != null ? ' • ${thread.orderTitle}' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         if (thread.lastMessageIsImage) ...[

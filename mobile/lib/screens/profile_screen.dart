@@ -121,180 +121,6 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
-  void _openRegionActions(BuildContext context, WidgetRef ref, Profile profile) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet(
-      context: context,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetCtx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              ListTile(
-                leading: Icon(PhosphorIcons.pencilSimple(), color: const Color(0xFF0B4DBB)),
-                title: const Text('Hududni tahrirlash', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text('${profile.regionName}, ${profile.districtName}'),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  context.push('/profile/edit');
-                },
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.edit_location_alt_outlined, color: Color(0xFF0B4DBB)),
-                title: const Text('Xaritada aniq nuqta belgilash', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(
-                  profile.latitude != null ? 'Aniq nuqta saqlangan' : "Xaritada joylashuvingizni ko'rsating",
-                ),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  _pinLocationOnMap(context, ref, profile);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openSettingsSheet(BuildContext context, WidgetRef ref, Profile profile) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetCtx) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: Text(
-                  'Sozlamalar',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(height: 8),
-              _SectionCard(
-                children: [
-                  _MenuTile(
-                    icon: PhosphorIcons.bell(),
-                    label: 'Bildirishnomalar',
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      context.push('/notifications');
-                    },
-                  ),
-                  const Divider(height: 1),
-                  _MenuTile(
-                    icon: PhosphorIcons.userGear(),
-                    label: context.l10n.editProfileMenu,
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      context.push('/profile/edit');
-                    },
-                  ),
-                  const Divider(height: 1),
-                  _MenuTile(
-                    icon: Icons.my_location_outlined,
-                    label: "Turgan joyimni xaritada belgilash",
-                    subtitle: profile.latitude != null ? "Aniq nuqta saqlangan" : "Xaritada nuqtani ko'rsating",
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      _pinLocationOnMap(context, ref, profile);
-                    },
-                  ),
-                  const Divider(height: 1),
-                  _MenuTile(
-                    icon: PhosphorIcons.lock(),
-                    label: context.l10n.changePasswordMenu,
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      context.push('/profile/change-password');
-                    },
-                  ),
-                  const Divider(height: 1),
-                  _ThemeMenuTile(
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      context.push('/profile/theme');
-                    },
-                  ),
-                  const Divider(height: 1),
-                  _LanguageMenuTile(
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      context.push('/profile/language');
-                    },
-                  ),
-                  const Divider(height: 1),
-                  _MenuTile(
-                    icon: PhosphorIcons.trash(),
-                    label: context.l10n.deleteAccountAction,
-                    color: cs.error,
-                    onTap: () {
-                      Navigator.pop(sheetCtx);
-                      _confirmDeleteAccount(context, ref);
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pop(sheetCtx);
-                  _confirmLogout(context, ref);
-                },
-                icon: Icon(PhosphorIcons.signOut(), color: cs.error, size: 18),
-                label: Text(context.l10n.logoutAction, style: TextStyle(color: cs.error)),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: cs.error),
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
@@ -302,13 +128,6 @@ class ProfileScreen extends ConsumerWidget {
     final profileAsync = ref.watch(profileProvider);
     final walletEnabled = ref.watch(appSettingsProvider).valueOrNull?.walletEnabled ?? false;
     final walletAsync = walletEnabled ? ref.watch(walletProvider) : null;
-
-    final balanceSubtitle = walletEnabled && walletAsync != null
-        ? walletAsync.maybeWhen(
-            data: (wallet) => 'Balans: ${Formatters.money(context, wallet.balance)}',
-            orElse: () => "Hisob, to'lovlar va tarix",
-          )
-        : "Hisob, to'lovlar va tarix";
 
     return Scaffold(
       backgroundColor: isDark ? cs.surface : Colors.white,
@@ -338,18 +157,18 @@ class ProfileScreen extends ConsumerWidget {
                 value: profileAsync,
                 onRetry: () => ref.invalidate(profileProvider),
                 data: (profile) => ListView(
-                  padding: EdgeInsets.fromLTRB(16, 2, 16, 16 + bottomNavClearance(context)),
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 28 + bottomNavClearance(context)),
                   children: [
                     Text(
                       context.l10n.profileTitle,
                       style: TextStyle(
-                        fontSize: 21,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.4,
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: () => context.push('/profile/edit'),
@@ -361,12 +180,12 @@ class ProfileScreen extends ConsumerWidget {
                               onTap: () => AvatarPickerSheet.show(context, currentAvatarUrl: profile.avatarUrl),
                               child: Stack(
                                 children: [
-                                  UserAvatar(url: profile.avatarUrl, name: profile.fullName, radius: 36),
+                                  UserAvatar(url: profile.avatarUrl, name: profile.fullName, radius: 40),
                                   Positioned(
                                     bottom: 0,
                                     right: 0,
                                     child: Container(
-                                      padding: const EdgeInsets.all(4.5),
+                                      padding: const EdgeInsets.all(5.5),
                                       decoration: BoxDecoration(
                                         color: const Color(0xFF0B4DBB),
                                         shape: BoxShape.circle,
@@ -375,7 +194,7 @@ class ProfileScreen extends ConsumerWidget {
                                           width: 2,
                                         ),
                                       ),
-                                      child: const Icon(Icons.camera_alt_rounded, size: 13, color: Colors.white),
+                                      child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
                                     ),
                                   ),
                                 ],
@@ -389,7 +208,7 @@ class ProfileScreen extends ConsumerWidget {
                                   Text(
                                     profile.fullName,
                                     style: TextStyle(
-                                      fontSize: 17.5,
+                                      fontSize: 18,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: -0.2,
                                       color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -397,18 +216,18 @@ class ProfileScreen extends ConsumerWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 3),
                                   Text(
                                     _formatPhoneDisplay(profile.phone),
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 13.5,
                                       color: isDark ? Colors.white70 : const Color(0xFF475569),
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 7),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.45) : const Color(0xFFE6EEFD),
                                       borderRadius: BorderRadius.circular(20),
@@ -420,16 +239,16 @@ class ProfileScreen extends ConsumerWidget {
                                           profile.role == UserRole.worker
                                               ? PhosphorIcons.hardHat()
                                               : PhosphorIcons.briefcase(),
-                                          size: 13,
+                                          size: 14,
                                           color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
                                         ),
-                                        const SizedBox(width: 5),
+                                        const SizedBox(width: 6),
                                         Text(
                                           profile.role.label(context),
                                           style: TextStyle(
                                             color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
                                             fontWeight: FontWeight.w700,
-                                            fontSize: 12,
+                                            fontSize: 12.5,
                                           ),
                                         ),
                                       ],
@@ -441,105 +260,145 @@ class ProfileScreen extends ConsumerWidget {
                             Icon(
                               Icons.chevron_right_rounded,
                               color: isDark ? Colors.white54 : const Color(0xFF475569),
-                              size: 20,
+                              size: 22,
                             ),
                           ],
                         ),
                       ),
                     ),
                     if (profile.role != UserRole.admin) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _RoleSwitchBanner(
                         role: profile.role,
                         onTap: () => _openRoleSwitch(context, profile.role),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    const _PublicAnnouncementBanner(),
-                    if (profile.role == UserRole.worker) ...[
-                      const SizedBox(height: 10),
-                      _AvailableTodayCard(profile: profile),
+                    if (walletEnabled) ...[
+                      const SizedBox(height: 14),
+                      _WalletCard(walletAsync: walletAsync!),
                     ],
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    const _PublicAnnouncementBanner(),
+                    const SizedBox(height: 14),
                     _SectionCard(
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          child: Row(
-                            children: [
-                              Icon(
-                                PhosphorIcons.mapPin(),
-                                color: isDark ? Colors.white70 : const Color(0xFF334155),
-                                size: 19,
-                              ),
-                              const SizedBox(width: 11),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      context.l10n.fieldRegion,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      '${profile.regionName}, ${profile.districtName}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: () => _openRegionActions(context, ref, profile),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        PhosphorIcons.pencilSimple(),
-                                        size: 14,
-                                        color: const Color(0xFF0B4DBB),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      const Text(
-                                        "O'zgartirish",
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF0B4DBB),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
+                        _InfoTile(
+                          icon: PhosphorIcons.mapPin(),
+                          label: context.l10n.fieldRegion,
+                          value: '${profile.regionName}, ${profile.districtName}',
+                          trailing: TextButton.icon(
+                            onPressed: () => _pinLocationOnMap(context, ref, profile),
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF0B4DBB),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(Icons.edit_location_alt_outlined, size: 16),
+                            label: const Text("Xaritada belgilash", style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                           ),
                         ),
+                        if (profile.role == UserRole.worker) ...[
+                          const Divider(height: 1),
+                          _InfoTile(
+                            icon: PhosphorIcons.medal(),
+                            label: context.l10n.experienceLabel,
+                            value: profile.experienceYears != null
+                                ? context.l10n.experienceYearsValue(profile.experienceYears!)
+                                : context.l10n.commonNotSpecified,
+                          ),
+                          const Divider(height: 1),
+                          _InfoTile(
+                            icon: PhosphorIcons.briefcase(),
+                            label: context.l10n.professionsLabel,
+                            value: profile.professions.isNotEmpty
+                                ? profile.professions.map((p) => p.name).join(', ')
+                                : context.l10n.commonNotSelected,
+                          ),
+                          const Divider(height: 1),
+                          _InfoTile(
+                            icon: PhosphorIcons.checkCircle(),
+                            label: context.l10n.statusLabel,
+                            value: (profile.available ?? true) ? context.l10n.availableForWork : context.l10n.busyStatus,
+                          ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    if (profile.about != null && profile.about!.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _SectionCard(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(context.l10n.aboutMeLabel, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                                const SizedBox(height: 6),
+                                Text(profile.about!, style: const TextStyle(height: 1.4, fontSize: 14)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (profile.role == UserRole.worker) ...[
+                      const SizedBox(height: 14),
+                      _AvailableTodayCard(profile: profile),
+                    ],
+                    const SizedBox(height: 14),
                     _SectionCard(
                       children: [
                         if (profile.role == UserRole.worker) ...[
                           _MenuTile(
-                            icon: PhosphorIcons.mapTrifold(),
+                            icon: Icons.map_outlined,
                             label: "Xaritada e'lonlar va ish beruvchilar",
                             subtitle: "Atrofdagi barcha ish joylari va kompaniyalar",
                             onTap: () => context.push('/worker/jobs-map'),
                           ),
+                          const Divider(height: 1),
+                          _MenuTile(
+                            icon: Icons.my_location_outlined,
+                            label: "Turgan joyimni xaritada belgilash",
+                            subtitle: profile.latitude != null ? "Aniq nuqta saqlangan" : "Xaritada nuqtani ko'rsating",
+                            onTap: () => _pinLocationOnMap(context, ref, profile),
+                          ),
+                          const Divider(height: 1),
+                        ] else if (profile.role == UserRole.employer) ...[
+                          _MenuTile(
+                            icon: PhosphorIcons.siren(),
+                            label: "Favqulodda mutaxassislar",
+                            subtitle: "24/7 tezkor ustalar (santexnik, elektrik...)",
+                            onTap: () => context.push('/employer/emergency-specialists'),
+                          ),
+                          const Divider(height: 1),
+                          _MenuTile(
+                            icon: Icons.map_outlined,
+                            label: "Xaritada ishchilar",
+                            subtitle: "Atrofdagi barcha mutaxassislar",
+                            onTap: () => context.push('/employer/workers-map'),
+                          ),
+                          const Divider(height: 1),
+                          _MenuTile(
+                            icon: Icons.my_location_outlined,
+                            label: "Turgan joyimni xaritada belgilash",
+                            subtitle: profile.latitude != null ? "Aniq nuqta saqlangan" : "Xaritada korxona nuqtasini ko'rsating",
+                            onTap: () => _pinLocationOnMap(context, ref, profile),
+                          ),
+                          const Divider(height: 1),
+                        ],
+                        _MenuTile(
+                          icon: PhosphorIcons.bell(),
+                          label: 'Bildirishnomalar',
+                          onTap: () => context.push('/notifications'),
+                        ),
+                        const Divider(height: 1),
+                        _MenuTile(
+                          icon: PhosphorIcons.userGear(),
+                          label: context.l10n.editProfileMenu,
+                          onTap: () => context.push('/profile/edit'),
+                        ),
+                        if (profile.role == UserRole.worker) ...[
                           const Divider(height: 1),
                           _MenuTile(
                             icon: PhosphorIcons.handshake(),
@@ -551,67 +410,163 @@ class ProfileScreen extends ConsumerWidget {
                           _MenuTile(
                             icon: PhosphorIcons.checkCircle(),
                             label: context.l10n.myResponsesMenu,
-                            subtitle: "Yuborilgan arizalar tarixi",
                             onTap: () => context.push('/worker/my-applications'),
                           ),
                           const Divider(height: 1),
                           _MenuTile(
-                            icon: PhosphorIcons.star(),
-                            label: 'Saqlanganlar',
-                            subtitle: "Saqlangan qidiruvlar va e'lonlar",
+                            icon: PhosphorIcons.bellRinging(),
+                            label: context.l10n.savedSearchesMenu,
                             onTap: () => context.push('/profile/saved-searches'),
                           ),
-                          const Divider(height: 1),
-                        ] else ...[
-                          _MenuTile(
-                            icon: PhosphorIcons.siren(),
-                            label: "Favqulodda mutaxassislar",
-                            subtitle: "24/7 tezkor ustalar (santexnik, elektrik...)",
-                            onTap: () => context.push('/employer/emergency-specialists'),
-                          ),
-                          const Divider(height: 1),
-                          _MenuTile(
-                            icon: PhosphorIcons.mapTrifold(),
-                            label: "Xaritada ishchilar",
-                            subtitle: "Yaqin atrofdagi mutaxassislarni ko'rish",
-                            onTap: () => context.push('/employer/workers-map'),
-                          ),
-                          const Divider(height: 1),
-                          _MenuTile(
-                            icon: PhosphorIcons.star(),
-                            label: "Saqlanganlar",
-                            subtitle: "Tanlangan ustalar va xizmatlar",
-                            onTap: () => context.push('/profile/saved-searches'),
-                          ),
-                          const Divider(height: 1),
                         ],
+                        const Divider(height: 1),
                         _MenuTile(
-                          icon: PhosphorIcons.creditCard(),
-                          label: "To'lovlar va balans",
-                          subtitle: balanceSubtitle,
-                          onTap: () => context.push('/profile/wallet'),
+                          icon: PhosphorIcons.megaphone(),
+                          label: "Ommaviy e'lon",
+                          onTap: () => context.push('/profile/public-announcement'),
                         ),
                         const Divider(height: 1),
                         _MenuTile(
-                          icon: PhosphorIcons.gear(),
-                          label: "Sozlamalar",
-                          subtitle: "Ilova sozlamalari, til va bildirishnomalar",
-                          onTap: () => _openSettingsSheet(context, ref, profile),
+                          icon: PhosphorIcons.lock(),
+                          label: context.l10n.changePasswordMenu,
+                          onTap: () => context.push('/profile/change-password'),
+                        ),
+                        const Divider(height: 1),
+                        _ThemeMenuTile(
+                          onTap: () => context.push('/profile/theme'),
+                        ),
+                        const Divider(height: 1),
+                        _LanguageMenuTile(
+                          onTap: () => context.push('/profile/language'),
                         ),
                         const Divider(height: 1),
                         _MenuTile(
-                          icon: PhosphorIcons.question(),
-                          label: "Yordam va qo'llab-quvvatlash",
-                          subtitle: "Savollar, takliflar va murojaatlar",
+                          icon: PhosphorIcons.info(),
+                          label: context.l10n.aboutAppMenu,
                           onTap: () => context.push('/profile/about'),
                         ),
+                        const Divider(height: 1),
+                        _MenuTile(
+                          icon: PhosphorIcons.trash(),
+                          label: context.l10n.deleteAccountAction,
+                          color: cs.error,
+                          onTap: () => _confirmDeleteAccount(context, ref),
+                        ),
                       ],
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: () => _confirmLogout(context, ref),
+                      icon: Icon(PhosphorIcons.signOut(), color: cs.error, size: 18),
+                      label: Text(context.l10n.logoutAction, style: TextStyle(color: cs.error)),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: cs.error),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WalletCard extends ConsumerWidget {
+  const _WalletCard({required this.walletAsync});
+
+  final AsyncValue walletAsync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final hsl = HSLColor.fromColor(cs.primary);
+    final lighter = hsl.withLightness((hsl.lightness + 0.20).clamp(0.0, 1.0)).toColor();
+
+    return GestureDetector(
+      onTap: () => context.push('/profile/wallet'),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [lighter, cs.primary],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(color: cs.primary.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 8)),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
+              child: Icon(PhosphorIcons.wallet(PhosphorIconsStyle.fill), color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(context.l10n.walletBalanceLabel, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                  const SizedBox(height: 2),
+                  walletAsync.when(
+                    data: (wallet) => Text(
+                      Formatters.money(context, wallet.balance),
+                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
+                    loading: () => const SizedBox(
+                      height: 18, width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    ),
+                    error: (e, _) => Text(context.l10n.viewAction, style: const TextStyle(color: Colors.white)),
+                  ),
+                ],
+              ),
+            ),
+            Icon(PhosphorIcons.caretRight(), color: Colors.white, size: 18),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoTile extends StatelessWidget {
+  const _InfoTile({required this.icon, required this.label, required this.value, this.trailing});
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(icon, color: cs.onSurfaceVariant, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+                const SizedBox(height: 2),
+                Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
         ],
       ),
     );
