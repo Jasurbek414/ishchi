@@ -26,7 +26,7 @@ public class WalletTransaction {
     private WalletAccount wallet;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 40)
     private TransactionType type;
 
     /** Positive for credits, negative for debits. */

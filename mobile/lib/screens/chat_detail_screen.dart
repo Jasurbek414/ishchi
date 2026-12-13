@@ -360,7 +360,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
               onSelected: (v) async {
                 if (v == 'archive') {
                   await ref.read(chatThreadsProvider.notifier).toggleArchive(thread.id);
-                  if (mounted) Navigator.of(context).pop();
+                  if (context.mounted) Navigator.of(context).pop();
                 } else if (v == 'refresh') {
                   await ref.read(chatMessagesProvider(widget.threadId).notifier).refreshSilently();
                 }

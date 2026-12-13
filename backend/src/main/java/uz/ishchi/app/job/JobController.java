@@ -17,6 +17,7 @@ import uz.ishchi.app.job.dto.JobResponse;
 import uz.ishchi.app.job.dto.PriceGuidanceResponse;
 import uz.ishchi.app.job.dto.JobStatusUpdateRequest;
 import uz.ishchi.app.job.dto.JobUpdateRequest;
+import uz.ishchi.app.job.dto.UnlockJobRequest;
 import uz.ishchi.app.security.UserPrincipal;
 
 import java.math.BigDecimal;
@@ -96,8 +97,10 @@ public class JobController {
 
     @PostMapping("/{id}/unlock")
     @PreAuthorize("hasRole('WORKER')")
-    public JobResponse unlock(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long id) {
-        return jobService.unlock(principal.getUser(), id);
+    public JobResponse unlock(@AuthenticationPrincipal UserPrincipal principal,
+                              @PathVariable Long id,
+                              @RequestBody(required = false) UnlockJobRequest request) {
+        return jobService.unlock(principal.getUser(), id, request != null ? request.paymentMethod() : null);
     }
 
     @PostMapping

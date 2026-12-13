@@ -8,5 +8,6 @@ public enum TransactionType {
     BONUS,
     PREMIUM_PAYMENT,
     JOB_POSTING_FEE,
-    JOB_VIEW_FEE
+    JOB_VIEW_FEE,
+    STAR_PURCHASE
 }

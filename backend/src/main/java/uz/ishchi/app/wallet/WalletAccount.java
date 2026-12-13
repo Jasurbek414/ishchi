@@ -9,6 +9,7 @@ import uz.ishchi.app.user.User;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "wallet_accounts")
@@ -28,6 +29,24 @@ public class WalletAccount {
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal balance = BigDecimal.ZERO;
 
+    @Column(name = "stars_balance", nullable = false)
+    private long starsBalance = 0L;
+
+    @Column(name = "registration_bonus_granted", nullable = false)
+    private boolean registrationBonusGranted = false;
+
+    @Column(name = "verification_bonus_granted", nullable = false)
+    private boolean verificationBonusGranted = false;
+
+    @Column(name = "daily_chat_stars_date")
+    private LocalDate dailyChatStarsDate;
+
+    @Column(name = "daily_chat_stars_earned", nullable = false)
+    private long dailyChatStarsEarned = 0L;
+
+    @Column(name = "daily_activity_stars_date")
+    private LocalDate dailyActivityStarsDate;
+
     @Version
     private Long version;
 
@@ -38,5 +57,6 @@ public class WalletAccount {
     public WalletAccount(User user) {
         this.user = user;
         this.balance = BigDecimal.ZERO;
+        this.starsBalance = 0L;
     }
 }

@@ -86,8 +86,11 @@ class JobRepository {
   /// Worker-only: pays the configured job-view fee (once per job) to reveal the
   /// employer's phone number. Throws [ApiException] with `INSUFFICIENT_BALANCE`
   /// when the wallet can't cover it.
-  Future<Job> unlock(int id) async {
-    final res = await _client.post('/jobs/$id/unlock');
+  Future<Job> unlock(int id, {String? paymentMethod}) async {
+    final res = await _client.post(
+      '/jobs/$id/unlock',
+      data: paymentMethod == null ? null : {'paymentMethod': paymentMethod},
+    );
     return Job.fromJson(res);
   }
 
@@ -107,6 +110,7 @@ class JobRepository {
     double? latitude,
     double? longitude,
     bool urgent = false,
+    String? paymentMethod,
   }) async {
     final res = await _client.post('/jobs', data: {
       'title': title,
@@ -124,6 +128,7 @@ class JobRepository {
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
       'urgent': urgent,
+      if (paymentMethod != null) 'paymentMethod': paymentMethod,
     });
     return Job.fromJson(res);
   }

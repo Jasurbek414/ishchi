@@ -17,6 +17,16 @@ public record AppSettingsResponse(
         String defaultThemeMode,
         String defaultSeedColor,
         String mapTileUrl,
-        String mapAttribution
+        String mapAttribution,
+        boolean starsEnabled,
+        BigDecimal starPriceUzs,
+        long registrationBonusStars,
+        long verificationBonusStars,
+        long chatBonusStars,
+        long dailyChatBonusCap,
+        long dailyActivityBonusStars,
+        long jobPostingFeeStars,
+        long jobViewFeeStars,
+        boolean allowStarPayment
 ) {
 }

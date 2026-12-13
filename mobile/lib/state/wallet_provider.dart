@@ -15,10 +15,21 @@ class WalletNotifier extends AsyncNotifier<Wallet> {
     state = AsyncData(wallet);
     ref.invalidate(walletTransactionsProvider);
   }
+
+  Future<void> purchaseStars(int starsCount) async {
+    final wallet = await ref.read(walletRepositoryProvider).purchaseStars(starsCount);
+    state = AsyncData(wallet);
+    ref.invalidate(walletTransactionsProvider);
+    ref.invalidate(starTransactionsProvider);
+  }
 }
 
 final walletProvider = AsyncNotifierProvider<WalletNotifier, Wallet>(WalletNotifier.new);
 
 final walletTransactionsProvider = FutureProvider<PageResponse<WalletTransaction>>((ref) {
   return ref.watch(walletRepositoryProvider).getTransactions(size: 50);
+});
+
+final starTransactionsProvider = FutureProvider<PageResponse<StarTransaction>>((ref) {
+  return ref.watch(walletRepositoryProvider).getStarTransactions(size: 50);
 });

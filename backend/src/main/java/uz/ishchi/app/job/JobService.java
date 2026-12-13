@@ -34,6 +34,8 @@ import uz.ishchi.app.notification.NotificationService;
 import uz.ishchi.app.settings.AppSettings;
 import uz.ishchi.app.settings.AppSettingsService;
 import uz.ishchi.app.user.User;
+import uz.ishchi.app.wallet.BillingPreference;
+import uz.ishchi.app.wallet.StarTransactionType;
 import uz.ishchi.app.wallet.WalletService;
 
 import java.math.BigDecimal;
@@ -146,8 +148,17 @@ public class JobService {
     private boolean isJobViewFeeActive(User currentUser) {
         if (currentUser.getRole() != Role.WORKER) return false;
         AppSettings settings = appSettingsService.getRaw();
-        return settings.isWalletEnabled() && settings.isJobViewFeeEnabled()
-                && settings.getJobViewFee().compareTo(BigDecimal.ZERO) > 0;
+        if (!settings.isWalletEnabled() || !settings.isJobViewFeeEnabled()) return false;
+        boolean hasMoney = settings.getJobViewFee().compareTo(BigDecimal.ZERO) > 0;
+        boolean hasStars = settings.isStarsEnabled() && settings.isAllowStarPayment() && settings.getJobViewFeeStars() > 0;
+        return hasMoney || hasStars;
+    }
+
+    private boolean isJobPostingFeeActive(AppSettings settings) {
+        if (!settings.isWalletEnabled() || !settings.isJobPostingFeeEnabled()) return false;
+        boolean hasMoney = settings.getJobPostingFee().compareTo(BigDecimal.ZERO) > 0;
+        boolean hasStars = settings.isStarsEnabled() && settings.isAllowStarPayment() && settings.getJobPostingFeeStars() > 0;
+        return hasMoney || hasStars;
     }
 
     /**
@@ -213,6 +224,11 @@ public class JobService {
      */
     @Transactional
     public JobResponse unlock(User workerUser, Long jobId) {
+        return unlock(workerUser, jobId, null);
+    }
+
+    @Transactional
+    public JobResponse unlock(User workerUser, Long jobId, String paymentMethod) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> ApiException.notFound("Buyurtma topilmadi"));
         if (job.isBlocked()) {
@@ -223,8 +239,15 @@ public class JobService {
             return JobResponse.from(job, true);
         }
         AppSettings settings = appSettingsService.getRaw();
-        walletService.charge(workerUser, settings.getJobViewFee(), TransactionType.JOB_VIEW_FEE,
-                "Buyurtma ma'lumotlarini ochish: " + job.getTitle());
+        walletService.chargePlatformAction(
+                workerUser,
+                settings.getJobViewFee(),
+                settings.getJobViewFeeStars(),
+                BillingPreference.fromApi(paymentMethod),
+                TransactionType.JOB_VIEW_FEE,
+                StarTransactionType.JOB_VIEW_FEE,
+                "Buyurtma ma'lumotlarini ochish: " + job.getTitle()
+        );
         jobUnlockRepository.save(new JobUnlock(job, workerUser));
         return JobResponse.from(job, true);
     }
@@ -235,10 +258,16 @@ public class JobService {
                 .orElseThrow(() -> ApiException.notFound("Ish beruvchi profili topilmadi"));
 
         AppSettings settings = appSettingsService.getRaw();
-        if (settings.isWalletEnabled() && settings.isJobPostingFeeEnabled()
-                && settings.getJobPostingFee().compareTo(BigDecimal.ZERO) > 0) {
-            walletService.charge(employerUser, settings.getJobPostingFee(), TransactionType.JOB_POSTING_FEE,
-                    "Buyurtma joylashtirish: " + request.title());
+        if (isJobPostingFeeActive(settings)) {
+            walletService.chargePlatformAction(
+                    employerUser,
+                    settings.getJobPostingFee(),
+                    settings.getJobPostingFeeStars(),
+                    BillingPreference.fromApi(request.paymentMethod()),
+                    TransactionType.JOB_POSTING_FEE,
+                    StarTransactionType.JOB_POSTING_FEE,
+                    "Buyurtma joylashtirish: " + request.title()
+            );
         }
 
         Job job = new Job();
@@ -251,6 +280,7 @@ public class JobService {
         job.setStatus(JobStatus.ACTIVE);
         recomputeExpiry(job);
         jobRepository.save(job);
+        walletService.recordDailyActivityBonus(employerUser);
         notifyMatchingWorkers(job);
         return JobResponse.from(job);
     }
@@ -277,10 +307,16 @@ public class JobService {
         EmployerProfile employer = source.getEmployer();
 
         AppSettings settings = appSettingsService.getRaw();
-        if (settings.isWalletEnabled() && settings.isJobPostingFeeEnabled()
-                && settings.getJobPostingFee().compareTo(BigDecimal.ZERO) > 0) {
-            walletService.charge(employerUser, settings.getJobPostingFee(), TransactionType.JOB_POSTING_FEE,
-                    "Buyurtmani qayta joylashtirish: " + source.getTitle());
+        if (isJobPostingFeeActive(settings)) {
+            walletService.chargePlatformAction(
+                    employerUser,
+                    settings.getJobPostingFee(),
+                    settings.getJobPostingFeeStars(),
+                    BillingPreference.AUTO,
+                    TransactionType.JOB_POSTING_FEE,
+                    StarTransactionType.JOB_POSTING_FEE,
+                    "Buyurtmani qayta joylashtirish: " + source.getTitle()
+            );
         }
 
         Job copy = new Job();

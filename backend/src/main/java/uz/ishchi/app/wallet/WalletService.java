@@ -11,14 +11,20 @@ import uz.ishchi.app.common.Role;
 import uz.ishchi.app.common.TransactionType;
 import uz.ishchi.app.common.exception.ApiException;
 import uz.ishchi.app.profile.EmployerProfileRepository;
+import uz.ishchi.app.profile.WorkerProfile;
 import uz.ishchi.app.profile.WorkerProfileRepository;
+import uz.ishchi.app.settings.AppSettings;
+import uz.ishchi.app.settings.AppSettingsService;
 import uz.ishchi.app.user.User;
 import uz.ishchi.app.user.UserRepository;
 import uz.ishchi.app.wallet.dto.AdminTransactionResponse;
+import uz.ishchi.app.wallet.dto.StarTransactionResponse;
 import uz.ishchi.app.wallet.dto.TransactionResponse;
 import uz.ishchi.app.wallet.dto.WalletResponse;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,12 +36,15 @@ public class WalletService {
 
     private final WalletAccountRepository walletAccountRepository;
     private final WalletTransactionRepository walletTransactionRepository;
+    private final StarTransactionRepository starTransactionRepository;
     private final UserRepository userRepository;
     private final PaymentGatewayService paymentGatewayService;
     private final WorkerProfileRepository workerProfileRepository;
     private final EmployerProfileRepository employerProfileRepository;
+    private final AppSettingsService appSettingsService;
 
     private static final Logger log = LoggerFactory.getLogger(WalletService.class);
+    private static final ZoneId TASHKENT = ZoneId.of("Asia/Tashkent");
 
     /** balance is numeric(14,2), so an unbounded amount could overflow the column. */
     private static final BigDecimal MAX_TOPUP = new BigDecimal("100000000");
@@ -54,32 +63,33 @@ public class WalletService {
 
     @Transactional
     public WalletResponse getWallet(User user) {
-        return WalletResponse.from(getOrCreate(user.getId()));
+        AppSettings settings = appSettingsService.getRaw();
+        WalletAccount wallet = getOrCreateWithLock(user);
+        grantEligibleBonuses(user, wallet, settings);
+        return WalletResponse.from(wallet, settings, todayTashkent());
     }
 
     @Transactional
     public WalletResponse getWalletByUserId(Long userId) {
-        return WalletResponse.from(getOrCreate(userId));
+        AppSettings settings = appSettingsService.getRaw();
+        WalletAccount wallet = getOrCreate(userId);
+        return WalletResponse.from(wallet, settings, todayTashkent());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Page<TransactionResponse> getTransactions(User user, Pageable pageable) {
         WalletAccount wallet = getOrCreate(user.getId());
         return walletTransactionRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId(), pageable)
                 .map(TransactionResponse::from);
     }
 
-    /**
-     * Charging the gateway first and only then touching the database meant a failure on the
-     * database side (lock timeout, constraint, anything) rolled back the credit while the money
-     * had already left the payer — a silently lost top-up. Everything that can be checked is now
-     * checked before any money moves, and a charge that does go through but cannot be credited is
-     * logged with its provider reference so it can be reconciled rather than vanishing.
-     *
-     * <p>A real gateway also needs a persisted pending-charge row so an interrupted request can be
-     * settled on retry; with the current mock that would be scaffolding around nothing, so it is
-     * deliberately left for whoever wires the real provider up.
-     */
+    @Transactional
+    public Page<StarTransactionResponse> getStarTransactions(User user, Pageable pageable) {
+        WalletAccount wallet = getOrCreate(user.getId());
+        return starTransactionRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId(), pageable)
+                .map(StarTransactionResponse::from);
+    }
+
     @Transactional
     public WalletResponse topUp(User user, BigDecimal amount) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
@@ -88,6 +98,7 @@ public class WalletService {
         if (amount.compareTo(MAX_TOPUP) > 0) {
             throw ApiException.badRequest("Bir martada ko'pi bilan " + MAX_TOPUP.toBigInteger() + " so'm to'ldirish mumkin");
         }
+        AppSettings settings = appSettingsService.getRaw();
         WalletAccount wallet = getOrCreateWithLock(user);
 
         var payment = paymentGatewayService.charge(user.getId(), amount);
@@ -101,20 +112,170 @@ public class WalletService {
                     user.getId(), amount, payment.providerReference(), e);
             throw e;
         }
-        return WalletResponse.from(wallet);
+        return WalletResponse.from(wallet, settings, todayTashkent());
+    }
+
+    /** Exchanges money from the user's UZS wallet into Star balance at the configured rate. */
+    @Transactional
+    public WalletResponse purchaseStars(User user, long starsCount) {
+        if (starsCount <= 0) {
+            throw ApiException.badRequest("Yulduzcha soni noldan katta bo'lishi kerak");
+        }
+        AppSettings settings = appSettingsService.getRaw();
+        if (!settings.isStarsEnabled()) {
+            throw ApiException.badRequest("Yulduzchalar tizimi vaqtincha o'chirilgan");
+        }
+        BigDecimal unitPrice = settings.getStarPriceUzs();
+        if (unitPrice == null || unitPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw ApiException.badRequest("Yulduzcha narxi sozlanmagan");
+        }
+
+        WalletAccount wallet = getOrCreateWithLock(user);
+        BigDecimal totalCost = unitPrice.multiply(BigDecimal.valueOf(starsCount));
+
+        debit(wallet, totalCost, TransactionType.STAR_PURCHASE,
+                starsCount + " ta yulduzcha xaridi");
+        creditStars(wallet, starsCount, StarTransactionType.STAR_PURCHASE,
+                starsCount + " ta yulduzcha xarid qilindi (" + totalCost.toBigInteger() + " so'm)");
+        return WalletResponse.from(wallet, settings, todayTashkent());
     }
 
     /**
-     * Charges a user for a paid platform action (posting a job, unlocking a job's contact
-     * details, etc.) — debits the wallet and records the transaction under the given type.
-     * Throws with {@code INSUFFICIENT_BALANCE} if the balance can't cover it, so callers can
-     * reject the underlying action (job not created / job stays locked) atomically: this runs
-     * in the same transaction as the caller, so a thrown exception rolls back any charge.
+     * Charges a user in money (legacy path). Preserved so existing callers keep working without changes.
      */
     @Transactional
     public void charge(User user, BigDecimal amount, TransactionType type, String note) {
         WalletAccount wallet = getOrCreateWithLock(user);
         debit(wallet, amount, type, note);
+    }
+
+    /**
+     * Unified dual-currency payment handler for paid platform actions (job posting, unlocking contact
+     * details, future paid features). Supports paying by Stars, Money, or AUTO (prefers Stars when
+     * active and sufficient, otherwise falls back to Money).
+     */
+    @Transactional
+    public void chargePlatformAction(User user,
+                                     BigDecimal moneyAmount,
+                                     long starAmount,
+                                     BillingPreference preference,
+                                     TransactionType moneyType,
+                                     StarTransactionType starType,
+                                     String note) {
+        AppSettings settings = appSettingsService.getRaw();
+        WalletAccount wallet = getOrCreateWithLock(user);
+        BillingPreference effective = preference != null ? preference : BillingPreference.AUTO;
+        boolean canUseStars = settings.isStarsEnabled() && settings.isAllowStarPayment() && starAmount > 0;
+        boolean canUseMoney = moneyAmount != null && moneyAmount.compareTo(BigDecimal.ZERO) > 0;
+
+        if (effective == BillingPreference.STARS) {
+            if (!canUseStars) {
+                throw ApiException.badRequest("Ushbu amal uchun yulduzcha orqali to'lov faol emas");
+            }
+            debitStars(wallet, starAmount, starType, note);
+            return;
+        }
+        if (effective == BillingPreference.MONEY) {
+            if (!canUseMoney) {
+                throw ApiException.badRequest("Ushbu amal uchun pul to'lovi sozlanmagan");
+            }
+            debit(wallet, moneyAmount, moneyType, note);
+            return;
+        }
+
+        // AUTO: prefer Stars if available & sufficient, else Money if sufficient.
+        if (canUseStars && wallet.getStarsBalance() >= starAmount) {
+            debitStars(wallet, starAmount, starType, note);
+            return;
+        }
+        if (canUseMoney && wallet.getBalance().compareTo(moneyAmount) >= 0) {
+            debit(wallet, moneyAmount, moneyType, note);
+            return;
+        }
+        if (canUseStars && canUseMoney) {
+            throw ApiException.badRequest(
+                    "Balans yetarli emas (" + moneyAmount.toBigInteger() + " so'm yoki " + starAmount + " ★ kerak)",
+                    "INSUFFICIENT_BALANCE");
+        }
+        if (canUseStars) {
+            throw ApiException.badRequest(
+                    "Yulduzcha balansingiz yetarli emas (" + starAmount + " ★ kerak)",
+                    "INSUFFICIENT_BALANCE");
+        }
+        if (canUseMoney) {
+            throw ApiException.badRequest("Hamyonda mablag' yetarli emas", "INSUFFICIENT_BALANCE");
+        }
+    }
+
+    /** Idempotent one-time welcome bonus upon completed verification/registration. */
+    @Transactional
+    public void awardRegistrationBonus(User user) {
+        if (user == null || user.getId() == null || !user.isVerified()) return;
+        AppSettings settings = appSettingsService.getRaw();
+        if (!settings.isStarsEnabled() || settings.getRegistrationBonusStars() <= 0) return;
+
+        WalletAccount wallet = getOrCreateWithLock(user);
+        if (wallet.isRegistrationBonusGranted()) return;
+
+        wallet.setRegistrationBonusGranted(true);
+        creditStars(wallet, settings.getRegistrationBonusStars(), StarTransactionType.REGISTRATION_BONUS,
+                "Ro'yxatdan o'tish bonusi");
+    }
+
+    /** Idempotent one-time bonus when a user passes full identity/profile verification. */
+    @Transactional
+    public void awardVerificationBonus(User user) {
+        if (user == null || user.getId() == null) return;
+        AppSettings settings = appSettingsService.getRaw();
+        if (!settings.isStarsEnabled() || settings.getVerificationBonusStars() <= 0) return;
+
+        WalletAccount wallet = getOrCreateWithLock(user);
+        if (wallet.isVerificationBonusGranted()) return;
+
+        wallet.setVerificationBonusGranted(true);
+        creditStars(wallet, settings.getVerificationBonusStars(), StarTransactionType.VERIFICATION_BONUS,
+                "To'liq identifikatsiyadan o'tish bonusi");
+    }
+
+    /** Rewards real chat participation up to the configured daily star cap. */
+    @Transactional
+    public long awardChatBonus(User user) {
+        if (user == null || user.getId() == null) return 0L;
+        AppSettings settings = appSettingsService.getRaw();
+        if (!settings.isStarsEnabled() || settings.getChatBonusStars() <= 0) return 0L;
+
+        WalletAccount wallet = getOrCreateWithLock(user);
+        LocalDate today = todayTashkent();
+        if (!today.equals(wallet.getDailyChatStarsDate())) {
+            wallet.setDailyChatStarsDate(today);
+            wallet.setDailyChatStarsEarned(0L);
+        }
+
+        long cap = Math.max(0L, settings.getDailyChatBonusCap());
+        long remaining = cap > 0 ? cap - wallet.getDailyChatStarsEarned() : settings.getChatBonusStars();
+        if (remaining <= 0) return 0L;
+
+        long reward = Math.min(settings.getChatBonusStars(), remaining);
+        wallet.setDailyChatStarsEarned(wallet.getDailyChatStarsEarned() + reward);
+        creditStars(wallet, reward, StarTransactionType.CHAT_BONUS, "Chatdan foydalanganlik uchun bonus");
+        return reward;
+    }
+
+    /** Rewards active platform usage once per Tashkent calendar day. */
+    @Transactional
+    public long recordDailyActivityBonus(User user) {
+        if (user == null || user.getId() == null || !user.isVerified()) return 0L;
+        AppSettings settings = appSettingsService.getRaw();
+        if (!settings.isStarsEnabled() || settings.getDailyActivityBonusStars() <= 0) return 0L;
+
+        WalletAccount wallet = getOrCreateWithLock(user);
+        LocalDate today = todayTashkent();
+        if (today.equals(wallet.getDailyActivityStarsDate())) return 0L;
+
+        wallet.setDailyActivityStarsDate(today);
+        creditStars(wallet, settings.getDailyActivityBonusStars(), StarTransactionType.ACTIVITY_BONUS,
+                "Platformadan kunlik foydalanish bonusi");
+        return settings.getDailyActivityBonusStars();
     }
 
     @Transactional
@@ -124,6 +285,7 @@ public class WalletService {
         }
         User targetUser = userRepository.findById(targetUserId)
                 .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
+        AppSettings settings = appSettingsService.getRaw();
         WalletAccount wallet = getOrCreateWithLock(targetUser);
 
         if (amount.compareTo(BigDecimal.ZERO) > 0) {
@@ -131,7 +293,25 @@ public class WalletService {
         } else {
             debit(wallet, amount.abs(), TransactionType.ADMIN_DEBIT, note);
         }
-        return WalletResponse.from(wallet);
+        return WalletResponse.from(wallet, settings, todayTashkent());
+    }
+
+    @Transactional
+    public WalletResponse adminAdjustStars(Long targetUserId, long amount, String note) {
+        if (amount == 0L) {
+            throw ApiException.badRequest("Yulduzcha miqdori nolga teng bo'lishi mumkin emas");
+        }
+        User targetUser = userRepository.findById(targetUserId)
+                .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
+        AppSettings settings = appSettingsService.getRaw();
+        WalletAccount wallet = getOrCreateWithLock(targetUser);
+
+        if (amount > 0) {
+            creditStars(wallet, amount, StarTransactionType.ADMIN_CREDIT, note);
+        } else {
+            debitStars(wallet, Math.abs(amount), StarTransactionType.ADMIN_DEBIT, note);
+        }
+        return WalletResponse.from(wallet, settings, todayTashkent());
     }
 
     @Transactional(readOnly = true)
@@ -141,10 +321,32 @@ public class WalletService {
         return page.map(tx -> AdminTransactionResponse.from(tx, names.get(tx.getWallet().getUser().getId())));
     }
 
-    /**
-     * Resolves every display name for the page in two queries instead of one per row — the admin
-     * transaction list used to fire a profile lookup for each transaction it rendered.
-     */
+    private void grantEligibleBonuses(User user, WalletAccount wallet, AppSettings settings) {
+        if (!settings.isStarsEnabled() || !user.isVerified()) return;
+
+        if (!wallet.isRegistrationBonusGranted() && settings.getRegistrationBonusStars() > 0) {
+            wallet.setRegistrationBonusGranted(true);
+            creditStars(wallet, settings.getRegistrationBonusStars(), StarTransactionType.REGISTRATION_BONUS,
+                    "Ro'yxatdan o'tish bonusi");
+        }
+        if (!wallet.isVerificationBonusGranted() && settings.getVerificationBonusStars() > 0) {
+            boolean fullyVerified = workerProfileRepository.findByUserId(user.getId())
+                    .map(WorkerProfile::isVerified)
+                    .orElse(false);
+            if (fullyVerified) {
+                wallet.setVerificationBonusGranted(true);
+                creditStars(wallet, settings.getVerificationBonusStars(), StarTransactionType.VERIFICATION_BONUS,
+                        "To'liq identifikatsiyadan o'tish bonusi");
+            }
+        }
+        LocalDate today = todayTashkent();
+        if (!today.equals(wallet.getDailyActivityStarsDate()) && settings.getDailyActivityBonusStars() > 0) {
+            wallet.setDailyActivityStarsDate(today);
+            creditStars(wallet, settings.getDailyActivityBonusStars(), StarTransactionType.ACTIVITY_BONUS,
+                    "Platformadan kunlik foydalanish bonusi");
+        }
+    }
+
     private Map<Long, String> resolveFullNames(List<WalletTransaction> transactions) {
         Map<Role, List<Long>> idsByRole = transactions.stream()
                 .map(tx -> tx.getWallet().getUser())
@@ -202,5 +404,22 @@ public class WalletService {
         }
         wallet.setBalance(wallet.getBalance().subtract(amount));
         walletTransactionRepository.save(new WalletTransaction(wallet, type, amount.negate(), wallet.getBalance(), note));
+    }
+
+    private void creditStars(WalletAccount wallet, long stars, StarTransactionType type, String note) {
+        wallet.setStarsBalance(wallet.getStarsBalance() + stars);
+        starTransactionRepository.save(new StarTransaction(wallet, type, stars, wallet.getStarsBalance(), note));
+    }
+
+    private void debitStars(WalletAccount wallet, long stars, StarTransactionType type, String note) {
+        if (wallet.getStarsBalance() < stars) {
+            throw ApiException.badRequest("Yulduzcha balansingiz yetarli emas (" + stars + " ★ kerak)", "INSUFFICIENT_BALANCE");
+        }
+        wallet.setStarsBalance(wallet.getStarsBalance() - stars);
+        starTransactionRepository.save(new StarTransaction(wallet, type, -stars, wallet.getStarsBalance(), note));
+    }
+
+    private LocalDate todayTashkent() {
+        return LocalDate.now(TASHKENT);
     }
 }

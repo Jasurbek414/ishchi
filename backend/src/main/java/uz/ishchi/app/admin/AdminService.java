@@ -30,6 +30,7 @@ import uz.ishchi.app.telegram.TelegramJobDraftRepository;
 import uz.ishchi.app.user.User;
 import uz.ishchi.app.user.UserRepository;
 import uz.ishchi.app.wallet.WalletAccountRepository;
+import uz.ishchi.app.wallet.WalletService;
 
 import jakarta.persistence.criteria.JoinType;
 import java.time.Instant;
@@ -54,6 +55,7 @@ public class AdminService {
     private final ProfileService profileService;
     private final TelegramFeedbackRepository telegramFeedbackRepository;
     private final WalletAccountRepository walletAccountRepository;
+    private final WalletService walletService;
     private final JobImageRepository jobImageRepository;
     private final uz.ishchi.app.report.ReportRepository reportRepository;
     private final FileStorageService fileStorageService;
@@ -243,6 +245,9 @@ public class AdminService {
                 .orElseThrow(() -> ApiException.notFound("Ishchi profili topilmadi"));
         profile.setVerified(verified);
         profile.setVerifiedAt(verified ? Instant.now() : null);
+        if (verified) {
+            walletService.awardVerificationBonus(user);
+        }
         return toAdminUserResponse(user);
     }
 

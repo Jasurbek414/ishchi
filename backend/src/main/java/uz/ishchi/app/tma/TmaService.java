@@ -668,6 +668,7 @@ public class TmaService {
 
         walletService.createForUser(user);
         userRepository.save(user);
+        walletService.awardRegistrationBonus(user);
 
         String newToken = jwtService.generateAccessToken(user.getId(), user.getPhone(), user.getRole());
         return new AuthResponse(newToken, null, user.getId(), user.getRole());

@@ -24,6 +24,28 @@ public record JobCreateRequest(
         Double latitude,
         Double longitude,
         /** "Bugunga kerak". Optional; absent means not urgent. */
-        Boolean urgent
+        Boolean urgent,
+        /** Optional payment method when posting fees are enabled: AUTO, STARS, or MONEY. */
+        String paymentMethod
 ) {
+    public JobCreateRequest(
+            String title,
+            String description,
+            Long professionId,
+            Long regionId,
+            Long districtId,
+            BigDecimal payment,
+            PaymentType paymentType,
+            JobType jobType,
+            Integer workersNeeded,
+            LocalDate startDate,
+            Integer durationValue,
+            DurationUnit durationUnit,
+            Double latitude,
+            Double longitude,
+            Boolean urgent
+    ) {
+        this(title, description, professionId, regionId, districtId, payment, paymentType, jobType,
+                workersNeeded, startDate, durationValue, durationUnit, latitude, longitude, urgent, null);
+    }
 }

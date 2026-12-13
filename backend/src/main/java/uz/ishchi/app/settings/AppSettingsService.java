@@ -63,6 +63,16 @@ public class AppSettingsService {
         if (request.defaultSeedColor() != null) settings.setDefaultSeedColor(request.defaultSeedColor());
         if (request.mapTileUrl() != null) settings.setMapTileUrl(blankToNull(request.mapTileUrl()));
         if (request.mapAttribution() != null) settings.setMapAttribution(blankToNull(request.mapAttribution()));
+        if (request.starsEnabled() != null) settings.setStarsEnabled(request.starsEnabled());
+        if (request.starPriceUzs() != null) settings.setStarPriceUzs(request.starPriceUzs());
+        if (request.registrationBonusStars() != null) settings.setRegistrationBonusStars(request.registrationBonusStars());
+        if (request.verificationBonusStars() != null) settings.setVerificationBonusStars(request.verificationBonusStars());
+        if (request.chatBonusStars() != null) settings.setChatBonusStars(request.chatBonusStars());
+        if (request.dailyChatBonusCap() != null) settings.setDailyChatBonusCap(request.dailyChatBonusCap());
+        if (request.dailyActivityBonusStars() != null) settings.setDailyActivityBonusStars(request.dailyActivityBonusStars());
+        if (request.jobPostingFeeStars() != null) settings.setJobPostingFeeStars(request.jobPostingFeeStars());
+        if (request.jobViewFeeStars() != null) settings.setJobViewFeeStars(request.jobViewFeeStars());
+        if (request.allowStarPayment() != null) settings.setAllowStarPayment(request.allowStarPayment());
 
         if (telegramBotToken != null) {
             if (telegramBotToken.isBlank()) {
@@ -236,7 +246,17 @@ public class AppSettingsService {
                 s.getDefaultThemeMode(),
                 s.getDefaultSeedColor(),
                 s.getMapTileUrl(),
-                s.getMapAttribution()
+                s.getMapAttribution(),
+                s.isStarsEnabled(),
+                s.getStarPriceUzs(),
+                s.getRegistrationBonusStars(),
+                s.getVerificationBonusStars(),
+                s.getChatBonusStars(),
+                s.getDailyChatBonusCap(),
+                s.getDailyActivityBonusStars(),
+                s.getJobPostingFeeStars(),
+                s.getJobViewFeeStars(),
+                s.isAllowStarPayment()
         );
     }
 

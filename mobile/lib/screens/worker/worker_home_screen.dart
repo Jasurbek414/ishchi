@@ -82,9 +82,7 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final profileAsync = ref.watch(profileProvider);
     final savedIds = ref.watch(savedJobsProvider);
-    final settings = ref.watch(appSettingsProvider).valueOrNull;
     final walletAsync = ref.watch(walletProvider);
-    final appsAsync = ref.watch(myApplicationsProvider);
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0F131A) : const Color(0xFFF8FAFC),
@@ -134,18 +132,13 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
                     ref.watch(promoBannersProvider((audience: 'WORKER', regionId: profile.regionId)));
                 final apiBanners = bannersAsync.valueOrNull ?? const [];
                 final available = profile.available ?? true;
-                final ratingText = profile.ratingCount > 0 && profile.ratingAverage != null
-                    ? '${profile.ratingAverage!.toStringAsFixed(1)} (${profile.ratingCount})'
-                    : '0.0';
-                final walletEnabled = settings?.walletEnabled ?? false;
+                final starsValue = walletAsync.valueOrNull?.starsBalance ?? 0;
                 final balanceValue = walletAsync.valueOrNull?.balance ?? 0;
-                final appsCount = appsAsync.valueOrNull?.totalElements ?? 0;
 
                 return RefreshIndicator(
                   onRefresh: () async {
                     ref.invalidate(jobsSearchProvider(filter));
                     ref.invalidate(walletProvider);
-                    ref.invalidate(myApplicationsProvider);
                     await ref.read(jobsSearchProvider(filter).future);
                   },
                   child: ListView(
@@ -238,7 +231,7 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // 2-Column Stat Cards (Real Rating & Wallet/Applications)
+                      // 2-Column Stat Cards (Real Yulduzcha & Pul balances)
                       Row(
                         children: [
                           Expanded(
@@ -248,29 +241,23 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
                               iconBg: isDark
                                   ? const Color(0xFF78350F).withValues(alpha: 0.45)
                                   : const Color(0xFFFEF3C7),
-                              label: 'Reyting va baho',
-                              value: ratingText,
-                              trailingStar: profile.ratingCount > 0,
-                              onTap: () => context.push('/worker/my-applications'),
+                              label: 'Yulduzcha balansi',
+                              value: '$starsValue',
+                              trailingStar: true,
+                              onTap: () => context.push('/profile/wallet'),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: _StatSummaryCard(
-                              icon: walletEnabled
-                                  ? PhosphorIconsRegular.wallet
-                                  : PhosphorIconsRegular.checkCircle,
+                              icon: PhosphorIconsRegular.wallet,
                               iconColor: const Color(0xFF0B4DBB),
                               iconBg: isDark
                                   ? const Color(0xFF1E3A8A).withValues(alpha: 0.45)
                                   : const Color(0xFFEAF1FE),
-                              label: walletEnabled ? 'Pul balansi' : 'Javoblarim',
-                              value: walletEnabled
-                                  ? Formatters.money(context, balanceValue)
-                                  : '$appsCount ta ariza',
-                              onTap: () => context.push(
-                                walletEnabled ? '/profile/wallet' : '/worker/my-applications',
-                              ),
+                              label: 'Pul balansi',
+                              value: Formatters.money(context, balanceValue),
+                              onTap: () => context.push('/profile/wallet'),
                             ),
                           ),
                         ],

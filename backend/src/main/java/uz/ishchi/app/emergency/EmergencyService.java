@@ -12,6 +12,7 @@ import uz.ishchi.app.emergency.dto.*;
 import uz.ishchi.app.notification.NotificationService;
 import uz.ishchi.app.profile.WorkerProfile;
 import uz.ishchi.app.profile.WorkerProfileRepository;
+import uz.ishchi.app.wallet.WalletService;
 
 import java.time.Instant;
 import java.util.Map;
@@ -23,17 +24,20 @@ public class EmergencyService {
     private final WorkerProfileRepository workerProfileRepository;
     private final FileStorageService fileStorageService;
     private final NotificationService notificationService;
+    private final WalletService walletService;
 
     public EmergencyService(
             EmergencyApplicationRepository applicationRepository,
             WorkerProfileRepository workerProfileRepository,
             FileStorageService fileStorageService,
-            NotificationService notificationService
+            NotificationService notificationService,
+            WalletService walletService
     ) {
         this.applicationRepository = applicationRepository;
         this.workerProfileRepository = workerProfileRepository;
         this.fileStorageService = fileStorageService;
         this.notificationService = notificationService;
+        this.walletService = walletService;
     }
 
     @Transactional(readOnly = true)
@@ -174,9 +178,14 @@ public class EmergencyService {
         WorkerProfile worker = app.getWorker();
         if (worker != null) {
             worker.setEmergency(true);
+            if (!worker.isVerified()) {
+                worker.setVerified(true);
+                worker.setVerifiedAt(Instant.now());
+            }
             workerProfileRepository.save(worker);
 
             if (worker.getUser() != null) {
+                walletService.awardVerificationBonus(worker.getUser());
                 notificationService.sendToUser(
                         worker.getUser(),
                         "🎉 Shartnoma tasdiqlandi!",

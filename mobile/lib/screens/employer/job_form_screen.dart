@@ -16,6 +16,7 @@ import '../../models/job.dart';
 import '../../state/app_settings_provider.dart';
 import '../../state/core_providers.dart';
 import '../../state/job_providers.dart';
+import '../../state/wallet_provider.dart';
 import '../../widgets/profession_dropdown.dart';
 import '../../widgets/region_district_selector.dart';
 import '../../widgets/price_guidance_hint.dart';
@@ -56,6 +57,7 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
   final List<XFile> _pendingImages = [];
   final Set<int> _removingImageIds = {};
   bool _uploadingImages = false;
+  String _paymentMethod = 'STARS';
 
   bool get _isEdit => widget.jobId != null;
 
@@ -195,8 +197,12 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
           durationUnit: durationValue != null ? _durationUnit : null,
           latitude: _location?.latitude,
           longitude: _location?.longitude,
+          paymentMethod: _paymentMethod,
         );
         jobId = created.id;
+        ref.invalidate(walletProvider);
+        ref.invalidate(walletTransactionsProvider);
+        ref.invalidate(starTransactionsProvider);
       }
 
       if (_pendingImages.isNotEmpty) {
@@ -406,7 +412,11 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
 
   List<Widget> _buildPostingFeeNotice(BuildContext context, ColorScheme cs) {
     final settings = ref.watch(appSettingsProvider).valueOrNull;
-    if (settings == null || !settings.jobPostingFeeEnabled || settings.jobPostingFee <= 0) return const [];
+    if (settings == null || !settings.walletEnabled || !settings.jobPostingFeeEnabled) return const [];
+    final hasMoney = settings.jobPostingFee > 0;
+    final hasStars = settings.starsEnabled && settings.allowStarPayment && settings.jobPostingFeeStars > 0;
+    if (!hasMoney && !hasStars) return const [];
+    final effective = hasStars && (_paymentMethod == 'STARS' || !hasMoney) ? 'STARS' : 'MONEY';
     return [
       const SizedBox(height: 14),
       Container(
@@ -416,16 +426,41 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
           color: cs.primaryContainer.withValues(alpha: 0.4),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, color: cs.primary, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                context.l10n.jobPostingFeeNotice(Formatters.money(context, settings.jobPostingFee)),
-                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13, height: 1.4),
-              ),
+            Row(
+              children: [
+                Icon(Icons.info_outline, color: cs.primary, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    effective == 'STARS'
+                        ? "Buyurtma joylashtirish narxi: ${settings.jobPostingFeeStars} ★"
+                        : context.l10n.jobPostingFeeNotice(Formatters.money(context, settings.jobPostingFee)),
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13, height: 1.4),
+                  ),
+                ),
+              ],
             ),
+            if (hasMoney && hasStars) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: Text('${settings.jobPostingFeeStars} ★'),
+                    selected: effective == 'STARS',
+                    onSelected: (_) => setState(() => _paymentMethod = 'STARS'),
+                  ),
+                  ChoiceChip(
+                    label: Text(Formatters.money(context, settings.jobPostingFee)),
+                    selected: effective == 'MONEY',
+                    onSelected: (_) => setState(() => _paymentMethod = 'MONEY'),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

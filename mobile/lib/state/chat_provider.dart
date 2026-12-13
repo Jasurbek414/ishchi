@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chat_models.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
+import 'wallet_provider.dart';
 
 class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
   Timer? _pollTimer;
@@ -151,6 +152,8 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
     final current = state.valueOrNull ?? const [];
     state = AsyncData([...current, msg]);
     _ref.read(chatThreadsProvider.notifier).refreshSilently();
+    _ref.invalidate(walletProvider);
+    _ref.invalidate(starTransactionsProvider);
   }
 
   Future<void> sendImage(String filePath, {String? caption, int? replyToId}) async {
@@ -163,6 +166,8 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
     final current = state.valueOrNull ?? const [];
     state = AsyncData([...current, msg]);
     _ref.read(chatThreadsProvider.notifier).refreshSilently();
+    _ref.invalidate(walletProvider);
+    _ref.invalidate(starTransactionsProvider);
   }
 
   Future<void> sendLocation(double latitude, double longitude, String address, {int? replyToId}) async {
@@ -176,6 +181,8 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
     final current = state.valueOrNull ?? const [];
     state = AsyncData([...current, msg]);
     _ref.read(chatThreadsProvider.notifier).refreshSilently();
+    _ref.invalidate(walletProvider);
+    _ref.invalidate(starTransactionsProvider);
   }
 
   Future<void> editMessage(int messageId, String newText) async {

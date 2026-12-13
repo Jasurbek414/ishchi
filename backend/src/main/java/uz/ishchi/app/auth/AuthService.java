@@ -130,6 +130,7 @@ public class AuthService {
         }
         consumeOtp(request.phone(), request.code(), OtpPurpose.REGISTER);
         user.setVerified(true);
+        walletService.awardRegistrationBonus(user);
         return new MessageResponse("Telefon raqam muvaffaqiyatli tasdiqlandi");
     }
 

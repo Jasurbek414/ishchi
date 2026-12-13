@@ -78,4 +78,34 @@ public class AppSettings {
     /** Salted hash of the ADMIN_PHONE/ADMIN_PASSWORD pair last applied by {@code AdminSeeder}. */
     @Column(name = "admin_env_fingerprint", length = 100)
     private String adminEnvFingerprint;
+
+    @Column(name = "stars_enabled", nullable = false)
+    private boolean starsEnabled = true;
+
+    @Column(name = "star_price_uzs", nullable = false, precision = 12, scale = 2)
+    private BigDecimal starPriceUzs = new BigDecimal("100.00");
+
+    @Column(name = "registration_bonus_stars", nullable = false)
+    private long registrationBonusStars = 50L;
+
+    @Column(name = "verification_bonus_stars", nullable = false)
+    private long verificationBonusStars = 100L;
+
+    @Column(name = "chat_bonus_stars", nullable = false)
+    private long chatBonusStars = 2L;
+
+    @Column(name = "daily_chat_bonus_cap", nullable = false)
+    private long dailyChatBonusCap = 20L;
+
+    @Column(name = "daily_activity_bonus_stars", nullable = false)
+    private long dailyActivityBonusStars = 5L;
+
+    @Column(name = "job_posting_fee_stars", nullable = false)
+    private long jobPostingFeeStars = 20L;
+
+    @Column(name = "job_view_fee_stars", nullable = false)
+    private long jobViewFeeStars = 5L;
+
+    @Column(name = "allow_star_payment", nullable = false)
+    private boolean allowStarPayment = true;
 }

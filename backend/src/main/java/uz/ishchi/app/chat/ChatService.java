@@ -19,6 +19,7 @@ import uz.ishchi.app.profile.WorkerProfile;
 import uz.ishchi.app.profile.WorkerProfileRepository;
 import uz.ishchi.app.user.User;
 import uz.ishchi.app.user.UserRepository;
+import uz.ishchi.app.wallet.WalletService;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -38,6 +39,7 @@ public class ChatService {
     private final JobRepository jobRepository;
     private final FileStorageService fileStorageService;
     private final NotificationService notificationService;
+    private final WalletService walletService;
 
     private record PeerMeta(String name, String phone, String avatarUrl, String roleLabel, String subtitle) {}
 
@@ -425,6 +427,8 @@ public class ChatService {
         threadRepository.save(thread);
 
         notifyPeer(currentUser, thread, m);
+        walletService.recordDailyActivityBonus(currentUser);
+        walletService.awardChatBonus(currentUser);
 
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();
@@ -461,6 +465,8 @@ public class ChatService {
         threadRepository.save(thread);
 
         notifyPeer(currentUser, thread, m);
+        walletService.recordDailyActivityBonus(currentUser);
+        walletService.awardChatBonus(currentUser);
 
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();

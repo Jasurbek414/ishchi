@@ -80,7 +80,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                   ),
                   onPressed: () async {
                     await ref.read(chatThreadsProvider.notifier).markAllRead();
-                    if (mounted) {
+                    if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text("Barcha xabarlar o'qilgan deb belgilandi"),

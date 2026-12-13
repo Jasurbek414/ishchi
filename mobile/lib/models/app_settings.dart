@@ -13,6 +13,11 @@ class AppSettings {
     this.defaultSeedColor = '#0284C7',
     this.mapTileUrl,
     this.mapAttribution,
+    this.starsEnabled = true,
+    this.starPriceUzs = 100,
+    this.allowStarPayment = true,
+    this.jobPostingFeeStars = 20,
+    this.jobViewFeeStars = 5,
   });
 
   final bool walletEnabled;
@@ -31,6 +36,12 @@ class AppSettings {
   final String? mapTileUrl;
   final String? mapAttribution;
 
+  final bool starsEnabled;
+  final num starPriceUzs;
+  final bool allowStarPayment;
+  final int jobPostingFeeStars;
+  final int jobViewFeeStars;
+
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
         walletEnabled: json['walletEnabled'] as bool? ?? false,
         supportPhone: json['supportPhone'] as String?,
@@ -45,5 +56,10 @@ class AppSettings {
         defaultSeedColor: json['defaultSeedColor'] as String? ?? '#0284C7',
         mapTileUrl: json['mapTileUrl'] as String?,
         mapAttribution: json['mapAttribution'] as String?,
+        starsEnabled: json['starsEnabled'] as bool? ?? true,
+        starPriceUzs: json['starPriceUzs'] as num? ?? 100,
+        allowStarPayment: json['allowStarPayment'] as bool? ?? true,
+        jobPostingFeeStars: (json['jobPostingFeeStars'] as num?)?.toInt() ?? 20,
+        jobViewFeeStars: (json['jobViewFeeStars'] as num?)?.toInt() ?? 5,
       );
 }

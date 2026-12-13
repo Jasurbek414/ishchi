@@ -126,8 +126,9 @@ class ProfileScreen extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final profileAsync = ref.watch(profileProvider);
-    final walletEnabled = ref.watch(appSettingsProvider).valueOrNull?.walletEnabled ?? false;
-    final walletAsync = walletEnabled ? ref.watch(walletProvider) : null;
+    final appSettings = ref.watch(appSettingsProvider).valueOrNull;
+    final showWallet = (appSettings?.walletEnabled ?? false) || (appSettings?.starsEnabled ?? true);
+    final walletAsync = showWallet ? ref.watch(walletProvider) : null;
 
     return Scaffold(
       backgroundColor: isDark ? cs.surface : Colors.white,
@@ -148,7 +149,7 @@ class ProfileScreen extends ConsumerWidget {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
-                if (walletEnabled) ref.invalidate(walletProvider);
+                if (showWallet) ref.invalidate(walletProvider);
                 ref.invalidate(appSettingsProvider);
                 ref.invalidate(profileProvider);
                 await ref.read(profileProvider.future);
@@ -273,7 +274,7 @@ class ProfileScreen extends ConsumerWidget {
                         onTap: () => _openRoleSwitch(context, profile.role),
                       ),
                     ],
-                    if (walletEnabled) ...[
+                    if (showWallet) ...[
                       const SizedBox(height: 14),
                       _WalletCard(walletAsync: walletAsync!),
                     ],
@@ -387,6 +388,13 @@ class ProfileScreen extends ConsumerWidget {
                           ),
                           const Divider(height: 1),
                         ],
+                        _MenuTile(
+                          icon: PhosphorIcons.wallet(),
+                          label: "To'lovlar va balans",
+                          subtitle: "Yulduzcha, pul balansi va xaridlar",
+                          onTap: () => context.push('/profile/wallet'),
+                        ),
+                        const Divider(height: 1),
                         _MenuTile(
                           icon: PhosphorIcons.bell(),
                           label: 'Bildirishnomalar',
@@ -514,12 +522,37 @@ class _WalletCard extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(context.l10n.walletBalanceLabel, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-                  const SizedBox(height: 2),
+                  Text('Pul va Yulduzcha balansi', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                  const SizedBox(height: 3),
                   walletAsync.when(
-                    data: (wallet) => Text(
-                      Formatters.money(context, wallet.balance),
-                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                    data: (wallet) => Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          Formatters.money(context, wallet.balance),
+                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.star_rounded, color: Color(0xFFFDE68A), size: 15),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${wallet.starsBalance} ★',
+                                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                     loading: () => const SizedBox(
                       height: 18, width: 18,

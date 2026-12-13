@@ -9,6 +9,7 @@ import uz.ishchi.app.common.TransactionType;
 import uz.ishchi.app.common.dto.PageResponse;
 import uz.ishchi.app.wallet.WalletService;
 import uz.ishchi.app.wallet.dto.AdminAdjustRequest;
+import uz.ishchi.app.wallet.dto.AdminAdjustStarsRequest;
 import uz.ishchi.app.wallet.dto.AdminTransactionResponse;
 import uz.ishchi.app.wallet.dto.WalletResponse;
 
@@ -36,5 +37,10 @@ public class AdminWalletController {
     @PostMapping("/{userId}/adjust")
     public WalletResponse adjust(@PathVariable Long userId, @Valid @RequestBody AdminAdjustRequest request) {
         return walletService.adminAdjust(userId, request.amount(), request.note());
+    }
+
+    @PostMapping("/{userId}/adjust-stars")
+    public WalletResponse adjustStars(@PathVariable Long userId, @Valid @RequestBody AdminAdjustStarsRequest request) {
+        return walletService.adminAdjustStars(userId, request.amount(), request.note());
     }
 }
