@@ -5,7 +5,6 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/worker.dart';
-import '../../models/region.dart';
 import '../../state/location_providers.dart';
 import '../../state/profile_provider.dart';
 import '../../state/worker_providers.dart';
@@ -885,7 +884,7 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
                       child: ElevatedButton.icon(
                         icon: const Icon(Icons.call, size: 18),
                         label: Text(
-                          phone != null && phone.isNotEmpty ? "Qo'ng'iroq" : "Bog'lanish",
+                          phone.isNotEmpty ? "Qo'ng'iroq" : "Bog'lanish",
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                         style: ElevatedButton.styleFrom(

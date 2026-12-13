@@ -13,6 +13,7 @@ import '../../state/profile_provider.dart';
 import '../../state/promo_banner_providers.dart';
 import '../../state/worker_providers.dart';
 import '../../widgets/app_bottom_nav.dart';
+import '../../widgets/async_view.dart';
 import '../../widgets/brand_header.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/worker_card.dart';
@@ -541,7 +542,7 @@ class _WorkerSearchScreenState extends ConsumerState<WorkerSearchScreen> {
                         padding: const EdgeInsets.all(24),
                         child: Column(
                           children: [
-                            Text(context.l10n.errorPrefix(e.toString())),
+                            Text('Xatolik: $e', textAlign: TextAlign.center),
                             const SizedBox(height: 10),
                             ElevatedButton(
                               onPressed: () => ref.invalidate(workersSearchProvider(effectiveFilter)),

@@ -366,7 +366,7 @@ class _CreateOrderCtaBlock extends StatelessWidget {
             ),
             child: Center(
               child: Icon(
-                PhosphorIconsDuotone.clipboardText,
+                PhosphorIcons.clipboardText(),
                 size: 42,
                 color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF5B8DEF),
               ),
