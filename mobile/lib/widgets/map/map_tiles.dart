@@ -88,7 +88,7 @@ final mapTilesProvider = Provider<MapTiles>((ref) {
 /// header so OSM/CARTO tile servers never reject requests with HTTP 403.
 class CachedTileProvider extends TileProvider {
   CachedTileProvider()
-      : super(headers: const {
+      : super(headers: {
           'User-Agent': 'uz.ecos.ishchi.app/1.0 (+https://uzbishchi.uz)',
         });
 

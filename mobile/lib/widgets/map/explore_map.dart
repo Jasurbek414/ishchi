@@ -113,7 +113,7 @@ class _ExploreMapState<T> extends ConsumerState<ExploreMap<T>> {
         _controller.move(me.point, 12);
       }
     });
-    _reload(area: false);
+    _reload(area: false, notify: false);
   }
 
   void _selectRegion(UzbekistanRegionGeo? region) {
@@ -126,17 +126,19 @@ class _ExploreMapState<T> extends ConsumerState<ExploreMap<T>> {
       _controller.move(region.center, region.defaultZoom);
     }
     _fitPending = true;
-    _reload(area: false);
+    _reload(area: false, notify: false);
   }
 
-  Future<void> _reload({required bool area}) async {
+  Future<void> _reload({required bool area, bool notify = true}) async {
     final generation = ++_generation;
     final camera = _ready ? _controller.camera : null;
     final region = _selectedRegion;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (notify) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final items = await widget.load(MapQuery(
         center: area ? camera?.center : (region?.center ?? camera?.center),
@@ -182,6 +184,10 @@ class _ExploreMapState<T> extends ConsumerState<ExploreMap<T>> {
     _fitPending = false;
     final region = _selectedRegion;
     final points = _items.map(widget.pointOf).toList();
+    final hasSpread = points.length > 1 &&
+        points.any((p) =>
+            (p.latitude - points.first.latitude).abs() > 1e-6 ||
+            (p.longitude - points.first.longitude).abs() > 1e-6);
     if (points.isEmpty) {
       if (region != null) {
         _controller.move(region.center, region.defaultZoom);
@@ -191,7 +197,7 @@ class _ExploreMapState<T> extends ConsumerState<ExploreMap<T>> {
           _me != null || widget.fallbackCenter != null ? 11 : 5.6,
         );
       }
-    } else if (points.length == 1) {
+    } else if (!hasSpread) {
       _controller.move(points.first, 13.5);
     } else {
       _controller.fitCamera(CameraFit.coordinates(
