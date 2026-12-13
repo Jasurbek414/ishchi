@@ -68,6 +68,7 @@ class JobCard extends StatelessWidget {
       JobStatus.inProgress => 'Jarayonda',
       JobStatus.completed => 'Bajarildi',
       JobStatus.cancelled => 'Bekor',
+      JobStatus.expired => 'Muddati tugagan',
     };
     final statusBg = switch (job.status) {
       JobStatus.active => isRecent
@@ -75,7 +76,8 @@ class JobCard extends StatelessWidget {
           : (isDark ? const Color(0xFF14532D).withValues(alpha: 0.45) : const Color(0xFFE5F6EB)),
       JobStatus.inProgress => isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.45) : const Color(0xFFE0ECFE),
       JobStatus.completed => isDark ? const Color(0xFF14532D).withValues(alpha: 0.45) : const Color(0xFFDCFCE7),
-      JobStatus.cancelled => isDark ? const Color(0xFF7F1D1D).withValues(alpha: 0.45) : const Color(0xFFFEE2E2),
+      JobStatus.cancelled || JobStatus.expired =>
+        isDark ? const Color(0xFF7F1D1D).withValues(alpha: 0.45) : const Color(0xFFFEE2E2),
     };
     final statusFg = switch (job.status) {
       JobStatus.active => isRecent
@@ -83,7 +85,8 @@ class JobCard extends StatelessWidget {
           : (isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D)),
       JobStatus.inProgress => isDark ? const Color(0xFF93C5FD) : const Color(0xFF0B4DBB),
       JobStatus.completed => isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
-      JobStatus.cancelled => isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+      JobStatus.cancelled || JobStatus.expired =>
+        isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
     };
 
     final durationText = job.durationLabel(context) ?? job.jobType.label(context);
