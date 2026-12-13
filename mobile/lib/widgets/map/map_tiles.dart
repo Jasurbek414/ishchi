@@ -13,13 +13,27 @@ const uzbekistanCenter = LatLng(41.3775, 64.5853);
 /// fling cannot leave the user looking at the ocean.
 final uzbekistanBounds = LatLngBounds(const LatLng(35.5, 54.0), const LatLng(46.5, 75.5));
 
-const _defaultTileUrl = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
 const _osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const _defaultTileUrl = _osmTileUrl;
+const _esriStreetTileUrl =
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 const _satelliteTileUrl =
     'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
-const _defaultAttribution = 'OpenStreetMap, CARTO';
-const _defaultAttributionUrl = 'https://carto.com/attributions';
+const _defaultAttribution = 'OpenStreetMap';
+const _defaultAttributionUrl = 'https://www.openstreetmap.org/copyright';
+
+/// Returns null if a configured or cached tile URL is empty, points to dead keyless
+/// Carto endpoints (which return "API KEY REQUIRED" tiles), or still has an unfilled `{key}`.
+String? sanitizeTileUrl(String? raw) {
+  final trimmed = raw?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  final lower = trimmed.toLowerCase();
+  if (lower.contains('basemaps.cartocdn.com') || lower.contains('{key}')) {
+    return null;
+  }
+  return trimmed;
+}
 
 enum MapStyleOption {
   standard,
@@ -28,7 +42,7 @@ enum MapStyleOption {
 
   String get label => switch (this) {
         MapStyleOption.standard => 'Standart xarita',
-        MapStyleOption.osm => 'OpenStreetMap',
+        MapStyleOption.osm => 'Esri xarita',
         MapStyleOption.satellite => "Sun'iy yo'ldosh",
       };
 }
@@ -51,9 +65,9 @@ final mapTilesProvider = Provider<MapTiles>((ref) {
   final style = ref.watch(mapStyleProvider);
   if (style == MapStyleOption.osm) {
     return const MapTiles(
-      urlTemplate: _osmTileUrl,
-      attribution: 'OpenStreetMap',
-      attributionUrl: 'https://www.openstreetmap.org/copyright',
+      urlTemplate: _esriStreetTileUrl,
+      attribution: 'Esri, OpenStreetMap',
+      attributionUrl: 'https://www.esri.com',
       isDefault: true,
     );
   }
@@ -67,8 +81,8 @@ final mapTilesProvider = Provider<MapTiles>((ref) {
   }
 
   final settings = ref.watch(appSettingsProvider).valueOrNull;
-  final custom = settings?.mapTileUrl?.trim();
-  if (custom == null || custom.isEmpty) {
+  final custom = sanitizeTileUrl(settings?.mapTileUrl);
+  if (custom == null) {
     return const MapTiles(
       urlTemplate: _defaultTileUrl,
       attribution: _defaultAttribution,
@@ -80,7 +94,7 @@ final mapTilesProvider = Provider<MapTiles>((ref) {
   return MapTiles(
     urlTemplate: custom,
     attribution: attribution == null || attribution.isEmpty ? _defaultAttribution : attribution,
-    isDefault: false,
+    isDefault: custom == _osmTileUrl,
   );
 });
 

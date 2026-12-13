@@ -4,6 +4,7 @@ import 'package:ishchi/core/my_location.dart';
 import 'package:ishchi/data/geo_repository.dart';
 import 'package:ishchi/l10n/gen/app_localizations.dart';
 import 'package:ishchi/widgets/map/app_map.dart';
+import 'package:ishchi/widgets/map/map_tiles.dart';
 
 /// Renders [read] under the given locale and returns what it produced.
 Future<String> _format(WidgetTester tester, Locale locale, String Function(BuildContext) read) async {
@@ -48,5 +49,15 @@ void main() {
     expect(full.point.latitude, 41.32);
     final bare = GeoPlace.fromJson({'name': 'Navoiy', 'latitude': 40, 'longitude': 65});
     expect(bare.address, isNull);
+  });
+
+  test('sanitizeTileUrl rejects Carto API-key URLs and unfilled templates', () {
+    expect(sanitizeTileUrl('https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'), isNull);
+    expect(sanitizeTileUrl('https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key={key}'), isNull);
+    expect(sanitizeTileUrl('  '), isNull);
+    expect(
+      sanitizeTileUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    );
   });
 }

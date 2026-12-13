@@ -38,25 +38,17 @@ import {
 } from 'lucide-react';
 
 const TILE_PROVIDERS = {
-  positron: {
-    name: 'Yorug‘',
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    subdomains: 'abcd',
-    maxZoom: 19,
-  },
-  dark: {
-    name: 'Qorong‘i',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    subdomains: 'abcd',
-    maxZoom: 19,
-  },
   osm: {
     name: 'Standart',
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19,
+  },
+  esri: {
+    name: 'Esri Ko‘chalar',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: '&copy; Esri &mdash; OpenStreetMap',
+    maxZoom: 18,
   },
   satellite: {
     name: 'Yo‘ldosh',
@@ -154,7 +146,7 @@ export default function MapManagementPage() {
   const [formNotes, setFormNotes] = useState('');
 
   // Map view & display settings
-  const [tileType, setTileType] = useState('positron');
+  const [tileType, setTileType] = useState('osm');
   const [layers, setLayers] = useState({
     boundaries: true,
     radius: true,
@@ -255,7 +247,7 @@ export default function MapManagementPage() {
 
     L.control.zoom({ position: 'topleft' }).addTo(map);
 
-    const initialProvider = TILE_PROVIDERS[tileType] || TILE_PROVIDERS.positron;
+    const initialProvider = TILE_PROVIDERS[tileType] || TILE_PROVIDERS.osm;
     const tileLayer = L.tileLayer(initialProvider.url, {
       attribution: initialProvider.attribution,
       subdomains: initialProvider.subdomains || 'abc',
@@ -287,7 +279,7 @@ export default function MapManagementPage() {
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
-    const provider = TILE_PROVIDERS[tileType] || TILE_PROVIDERS.positron;
+    const provider = TILE_PROVIDERS[tileType] || TILE_PROVIDERS.osm;
     const newLayer = L.tileLayer(provider.url, {
       attribution: provider.attribution,
       subdomains: provider.subdomains || 'abc',
