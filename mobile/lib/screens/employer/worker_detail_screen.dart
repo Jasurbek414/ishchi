@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
 import '../../l10n/l10n_x.dart';
+import '../../state/chat_provider.dart';
 import '../../state/worker_providers.dart';
 import '../../widgets/async_view.dart';
 import '../../state/rating_providers.dart';
@@ -250,16 +252,50 @@ class WorkerDetailScreen extends ConsumerWidget {
           ? null
           : SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                child: ElevatedButton.icon(
-                  onPressed: () => _call(context, workerAsync.value!.phone),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    backgroundColor: context.themeSuccess,
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.call, color: Colors.white),
-                  label: Text(context.l10n.contactPhoneValue(workerAsync.value!.phone), style: const TextStyle(fontWeight: FontWeight.w700)),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _call(context, workerAsync.value!.phone),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(50),
+                          backgroundColor: context.themeSuccess,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        icon: const Icon(Icons.call, color: Colors.white, size: 19),
+                        label: Text(
+                          context.l10n.contactPhoneValue(workerAsync.value!.phone),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          final worker = workerAsync.value!;
+                          final thread = await ref.read(chatThreadsProvider.notifier).openThread(
+                                peerUserId: worker.userId,
+                              );
+                          if (context.mounted) {
+                            context.push('/chat/${thread.id}');
+                          }
+                        },
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(50),
+                          backgroundColor: const Color(0xFF0B4DBB),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        icon: const Icon(PhosphorIconsRegular.chatCircleDots, size: 19),
+                        label: const Text('Xabar', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -8,6 +8,7 @@ import '../../models/worker.dart';
 import '../../state/location_providers.dart';
 import '../../state/profile_provider.dart';
 import '../../state/worker_providers.dart';
+import '../../state/chat_provider.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/user_avatar.dart';
 
@@ -897,16 +898,24 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
                         onPressed: () => _makeCall(context, phone),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       flex: 2,
-                      child: OutlinedButton(
+                      child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        onPressed: () => context.push('/employer/workers/${worker.id}'),
-                        child: const Text("Profil", style: TextStyle(fontWeight: FontWeight.w600)),
+                        icon: const Icon(PhosphorIconsRegular.chatCircleDots, size: 17, color: Color(0xFF0B4DBB)),
+                        onPressed: () async {
+                          final thread = await ref.read(chatThreadsProvider.notifier).openThread(
+                                peerUserId: worker.userId,
+                              );
+                          if (context.mounted) {
+                            context.push('/chat/${thread.id}');
+                          }
+                        },
+                        label: const Text("Xabar", style: TextStyle(fontWeight: FontWeight.w600)),
                       ),
                     ),
                   ],

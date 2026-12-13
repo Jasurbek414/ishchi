@@ -3,6 +3,7 @@ import 'dart:convert';
 enum NotificationType {
   job,
   application,
+  chat,
   broadcast,
   system;
 
@@ -10,6 +11,7 @@ enum NotificationType {
     return switch (val?.toLowerCase()) {
       'job' || 'new_job' || 'job_match' => NotificationType.job,
       'application' || 'job_application' => NotificationType.application,
+      'chat' || 'message' => NotificationType.chat,
       'broadcast' || 'admin_broadcast' => NotificationType.broadcast,
       _ => NotificationType.system,
     };
@@ -36,7 +38,13 @@ class InAppNotification {
   });
 
   int? get jobId {
-    final raw = data['jobId'] ?? data['job_id'] ?? data['id'];
+    final raw = data['jobId'] ?? data['job_id'];
+    if (raw == null) return null;
+    return int.tryParse(raw.toString());
+  }
+
+  int? get chatThreadId {
+    final raw = data['threadId'] ?? data['thread_id'];
     if (raw == null) return null;
     return int.tryParse(raw.toString());
   }

@@ -60,6 +60,10 @@ public class FileStorageService {
         return storeImage(file, "contracts");
     }
 
+    public String storeChatImage(MultipartFile file) {
+        return storeImage(file, "chat");
+    }
+
     /** For photos downloaded from the Telegram bot API, which always serves them as JPEG. */
     public String storeJobImageFromBytes(byte[] bytes) {
         if (bytes == null || bytes.length == 0) {

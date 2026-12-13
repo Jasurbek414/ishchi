@@ -12,6 +12,7 @@ import '../../l10n/l10n_x.dart';
 import '../../models/enums.dart';
 import '../../models/job.dart';
 import '../../state/app_settings_provider.dart';
+import '../../state/chat_provider.dart';
 import '../../state/core_providers.dart';
 import '../../state/job_providers.dart';
 import '../../widgets/async_view.dart';
@@ -85,10 +86,39 @@ class JobDetailScreen extends ConsumerWidget {
                       _RespondButton(job: job),
                       const SizedBox(height: 10),
                       if (job.unlocked && job.employerPhone != null)
-                        OutlinedButton.icon(
-                          onPressed: () => _call(context, job.employerPhone!),
-                          icon: const Icon(Icons.call),
-                          label: Text(context.l10n.contactPhoneValue(job.employerPhone!)),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: OutlinedButton.icon(
+                                onPressed: () => _call(context, job.employerPhone!),
+                                icon: const Icon(Icons.call, size: 18),
+                                label: Text(
+                                  context.l10n.contactPhoneValue(job.employerPhone!),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0B4DBB),
+                                ),
+                                onPressed: () async {
+                                  final thread = await ref.read(chatThreadsProvider.notifier).openThread(
+                                        jobId: job.id,
+                                      );
+                                  if (context.mounted) {
+                                    context.push('/chat/${thread.id}');
+                                  }
+                                },
+                                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                                label: const Text('Yozish'),
+                              ),
+                            ),
+                          ],
                         )
                       else
                         _UnlockContactCard(jobId: jobId),

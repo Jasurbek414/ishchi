@@ -14,10 +14,28 @@ const uzbekistanCenter = LatLng(41.3775, 64.5853);
 final uzbekistanBounds = LatLngBounds(const LatLng(35.5, 54.0), const LatLng(46.5, 75.5));
 
 const _defaultTileUrl = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+const _osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const _satelliteTileUrl =
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
 const _defaultAttribution = 'OpenStreetMap, CARTO';
 const _defaultAttributionUrl = 'https://carto.com/attributions';
 
-/// Which tiles the maps draw: the admin's choice from app settings, else OpenStreetMap.
+enum MapStyleOption {
+  standard,
+  osm,
+  satellite;
+
+  String get label => switch (this) {
+        MapStyleOption.standard => 'Standart xarita',
+        MapStyleOption.osm => 'OpenStreetMap',
+        MapStyleOption.satellite => "Sun'iy yo'ldosh",
+      };
+}
+
+final mapStyleProvider = StateProvider<MapStyleOption>((ref) => MapStyleOption.standard);
+
+/// Which tiles the maps draw: the user's selected style, or admin's configured default.
 class MapTiles {
   const MapTiles({required this.urlTemplate, required this.attribution, this.attributionUrl, required this.isDefault});
 
@@ -30,6 +48,24 @@ class MapTiles {
 }
 
 final mapTilesProvider = Provider<MapTiles>((ref) {
+  final style = ref.watch(mapStyleProvider);
+  if (style == MapStyleOption.osm) {
+    return const MapTiles(
+      urlTemplate: _osmTileUrl,
+      attribution: 'OpenStreetMap',
+      attributionUrl: 'https://www.openstreetmap.org/copyright',
+      isDefault: true,
+    );
+  }
+  if (style == MapStyleOption.satellite) {
+    return const MapTiles(
+      urlTemplate: _satelliteTileUrl,
+      attribution: 'Esri World Imagery',
+      attributionUrl: 'https://www.esri.com',
+      isDefault: false,
+    );
+  }
+
   final settings = ref.watch(appSettingsProvider).valueOrNull;
   final custom = settings?.mapTileUrl?.trim();
   if (custom == null || custom.isEmpty) {
@@ -48,10 +84,13 @@ final mapTilesProvider = Provider<MapTiles>((ref) {
   );
 });
 
-/// Keeps downloaded tiles on the phone, so a map opened again draws at once, works on a weak
-/// connection and asks the tile server for far less.
+/// Keeps downloaded tiles on the phone and always attaches a polite User-Agent
+/// header so OSM/CARTO tile servers never reject requests with HTTP 403.
 class CachedTileProvider extends TileProvider {
-  CachedTileProvider();
+  CachedTileProvider()
+      : super(headers: const {
+          'User-Agent': 'uz.ecos.ishchi.app/1.0 (+https://uzbishchi.uz)',
+        });
 
   @override
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>

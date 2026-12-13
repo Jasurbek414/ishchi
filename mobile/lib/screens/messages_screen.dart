@@ -5,7 +5,9 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../models/chat_models.dart';
 import '../state/chat_provider.dart';
+import '../state/core_providers.dart';
 import '../widgets/app_bottom_nav.dart';
+import '../widgets/async_view.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/user_avatar.dart';
 
@@ -27,31 +29,40 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     super.dispose();
   }
 
+  void _openNewChatSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => _NewChatContactsSheet(
+        onPickContact: (contact) async {
+          try {
+            final thread = await ref.read(chatThreadsProvider.notifier).openThread(
+                  peerUserId: contact.userId,
+                  category: ChatCategory.services,
+                );
+            if (mounted) {
+              context.push('/chat/${thread.id}');
+            }
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+            }
+          }
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final threads = ref.watch(chatThreadsProvider);
+    final threadsAsync = ref.watch(chatThreadsProvider);
     final unreadTotal = ref.watch(totalUnreadMessagesProvider);
     final query = _searchController.text.trim().toLowerCase();
-
-    final filtered = threads.where((t) {
-      if (_tabIndex == 3) {
-        if (!t.archived) return false;
-      } else {
-        if (t.archived) return false;
-        if (_tabIndex == 1 && t.category != ChatCategory.orders) return false;
-        if (_tabIndex == 2 && t.category != ChatCategory.services) return false;
-      }
-      if (_onlyUnread && t.unreadCount == 0) return false;
-      if (query.isNotEmpty) {
-        final matchesName = t.peerName.toLowerCase().contains(query);
-        final matchesPreview = t.lastMessagePreview.toLowerCase().contains(query);
-        final matchesOrder = (t.orderTitle ?? '').toLowerCase().contains(query) ||
-            (t.orderCode ?? '').toLowerCase().contains(query);
-        return matchesName || matchesPreview || matchesOrder;
-      }
-      return true;
-    }).toList();
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0F131A) : Colors.white,
@@ -67,16 +78,26 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                     PhosphorIconsRegular.checks,
                     color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF0B4DBB),
                   ),
-                  onPressed: () {
-                    ref.read(chatThreadsProvider.notifier).markAllRead();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text("Barcha xabarlar o'qilgan deb belgilandi"),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
+                  onPressed: () async {
+                    await ref.read(chatThreadsProvider.notifier).markAllRead();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("Barcha xabarlar o'qilgan deb belgilandi"),
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                    }
                   },
                 ),
+              IconButton(
+                tooltip: 'Yangi suhbat boshlash',
+                icon: Icon(
+                  PhosphorIconsRegular.notePencil,
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                ),
+                onPressed: _openNewChatSheet,
+              ),
             ],
           ),
           Padding(
@@ -113,7 +134,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               ],
             ),
           ),
-          // Search Bar + Filter
+          // Search Bar + Unread Filter Toggle
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -259,32 +280,89 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
           ),
           // Conversations List
           Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            PhosphorIconsRegular.chatCircleDots,
-                            size: 48,
-                            color: isDark ? Colors.white30 : const Color(0xFF94A3B8),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _tabIndex == 3 ? 'Arxivlangan suhbatlar yo‘q' : 'Suhbatlar topilmadi',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? Colors.white60 : const Color(0xFF64748B),
+            child: RefreshIndicator(
+              onRefresh: () => ref.read(chatThreadsProvider.notifier).refresh(),
+              child: AsyncView(
+                value: threadsAsync,
+                onRetry: () => ref.read(chatThreadsProvider.notifier).refresh(),
+                data: (threads) {
+                  final filtered = threads.where((t) {
+                    if (_tabIndex == 3) {
+                      if (!t.archived) return false;
+                    } else {
+                      if (t.archived) return false;
+                      if (_tabIndex == 1 && t.category != ChatCategory.orders) return false;
+                      if (_tabIndex == 2 && t.category != ChatCategory.services) return false;
+                    }
+                    if (_onlyUnread && t.unreadCount == 0) return false;
+                    if (query.isNotEmpty) {
+                      final matchesName = t.peerName.toLowerCase().contains(query);
+                      final matchesPreview = t.lastMessagePreview.toLowerCase().contains(query);
+                      final matchesOrder = (t.orderTitle ?? '').toLowerCase().contains(query) ||
+                          (t.orderCode ?? '').toLowerCase().contains(query);
+                      return matchesName || matchesPreview || matchesOrder;
+                    }
+                    return true;
+                  }).toList();
+
+                  if (filtered.isEmpty) {
+                    return ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: MediaQuery.sizeOf(context).height * 0.52,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(32),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    PhosphorIconsRegular.chatCircleDots,
+                                    size: 52,
+                                    color: isDark ? Colors.white30 : const Color(0xFF94A3B8),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _tabIndex == 3 ? "Arxivlangan suhbatlar yo'q" : "Hozircha suhbatlar yo'q",
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? Colors.white70 : const Color(0xFF334155),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    "Ustalar yoki ish beruvchilar bilan bog'lanish uchun yangi suhbat boshlang.",
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                  if (_tabIndex != 3) ...[
+                                    const SizedBox(height: 16),
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: const Color(0xFF0B4DBB),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                      ),
+                                      onPressed: _openNewChatSheet,
+                                      icon: const Icon(PhosphorIconsRegular.notePencil, size: 18),
+                                      label: const Text('Yangi suhbat boshlash'),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView.separated(
+                        ),
+                      ],
+                    );
+                  }
+
+                  return ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(0, 4, 0, 16 + bottomNavClearance(context)),
                     itemCount: filtered.length,
                     separatorBuilder: (_, __) => Divider(
@@ -306,7 +384,10 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                         },
                       );
                     },
-                  ),
+                  );
+                },
+              ),
+            ),
           ),
         ],
       ),
@@ -449,7 +530,7 @@ class _ThreadTile extends StatelessWidget {
             children: [
               Stack(
                 children: [
-                  _ThreadAvatar(thread: thread, radius: 26),
+                  UserAvatar(name: thread.peerName, url: thread.peerAvatarUrl, radius: 26),
                   if (thread.isOnline)
                     Positioned(
                       right: 1,
@@ -505,17 +586,26 @@ class _ThreadTile extends StatelessWidget {
                         if (thread.lastMessageIsImage) ...[
                           Icon(PhosphorIconsRegular.image, size: 15, color: subColor),
                           const SizedBox(width: 5),
-                        ] else if (thread.lastMessageDeliveredByMe) ...[
-                          const Icon(Icons.done_all_rounded, size: 16, color: Color(0xFF16A34A)),
+                        ] else if (thread.lastMessageIsLocation) ...[
+                          Icon(PhosphorIconsRegular.mapPin, size: 15, color: subColor),
+                          const SizedBox(width: 5),
+                        ] else if (thread.lastMessageFromMe) ...[
+                          Icon(
+                            thread.lastMessageRead ? Icons.done_all_rounded : Icons.done_rounded,
+                            size: 16,
+                            color: thread.lastMessageRead ? const Color(0xFF16A34A) : subColor,
+                          ),
                           const SizedBox(width: 4),
                         ],
                         Expanded(
                           child: Text(
-                            thread.lastMessagePreview,
+                            thread.lastMessagePreview.isEmpty
+                                ? (thread.orderTitle ?? 'Suhbat ochildi')
+                                : thread.lastMessagePreview,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
                               color: hasUnread ? titleColor : subColor,
                               fontWeight: hasUnread ? FontWeight.w500 : FontWeight.w400,
                             ),
@@ -535,7 +625,7 @@ class _ThreadTile extends StatelessWidget {
                                 '${thread.unreadCount}',
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 11,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -555,37 +645,125 @@ class _ThreadTile extends StatelessWidget {
   }
 }
 
-class _ThreadAvatar extends StatelessWidget {
-  const _ThreadAvatar({required this.thread, required this.radius});
+class _NewChatContactsSheet extends ConsumerStatefulWidget {
+  const _NewChatContactsSheet({required this.onPickContact});
 
-  final ChatThread thread;
-  final double radius;
+  final ValueChanged<ChatContact> onPickContact;
+
+  @override
+  ConsumerState<_NewChatContactsSheet> createState() => _NewChatContactsSheetState();
+}
+
+class _NewChatContactsSheetState extends ConsumerState<_NewChatContactsSheet> {
+  final _queryController = TextEditingController();
+  List<ChatContact> _contacts = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _search('');
+  }
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search(String q) async {
+    setState(() => _loading = true);
+    try {
+      final list = await ref.read(chatRepositoryProvider).searchContacts(q);
+      if (mounted) {
+        setState(() {
+          _contacts = list;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    if (thread.avatarAsset != null) {
-      return ClipOval(
-        child: Image.asset(
-          thread.avatarAsset!,
-          width: radius * 2,
-          height: radius * 2,
-          fit: BoxFit.cover,
-        ),
-      );
-    }
-    if (thread.avatarUrl != null && thread.avatarUrl!.isNotEmpty) {
-      return UserAvatar(name: thread.peerName, url: thread.avatarUrl, radius: radius);
-    }
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFE6EFFD),
-      child: Text(
-        thread.initials,
-        style: TextStyle(
-          color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF0B4DBB),
-          fontWeight: FontWeight.w800,
-          fontSize: radius * 0.65,
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.78),
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Yangi suhbat boshlash',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                controller: _queryController,
+                onChanged: (v) => _search(v.trim()),
+                decoration: const InputDecoration(
+                  hintText: 'Ism yoki telefon raqam...',
+                  prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Divider(height: 1),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _contacts.isEmpty
+                      ? const Center(child: Text('Foydalanuvchilar topilmadi'))
+                      : ListView.separated(
+                          padding: EdgeInsets.fromLTRB(0, 4, 0, MediaQuery.viewInsetsOf(context).bottom + 16),
+                          itemCount: _contacts.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1, indent: 74),
+                          itemBuilder: (_, i) {
+                            final c = _contacts[i];
+                            return ListTile(
+                              leading: UserAvatar(name: c.fullName, url: c.avatarUrl, radius: 22),
+                              title: Text(c.fullName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text(c.subtitle?.isNotEmpty == true ? c.subtitle! : c.phone),
+                              trailing: c.online
+                                  ? Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFDCFCE7),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Text(
+                                        'Onlayn',
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF15803D)),
+                                      ),
+                                    )
+                                  : null,
+                              onTap: () {
+                                Navigator.pop(context);
+                                widget.onPickContact(c);
+                              },
+                            );
+                          },
+                        ),
+            ),
+          ],
         ),
       ),
     );

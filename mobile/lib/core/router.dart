@@ -92,7 +92,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/notifications', builder: (context, state) => const NotificationsScreen()),
       GoRoute(
         path: '/chat/:threadId',
-        builder: (context, state) => ChatDetailScreen(threadId: state.pathParameters['threadId']!),
+        builder: (context, state) => ChatDetailScreen(
+          threadId: int.tryParse(state.pathParameters['threadId'] ?? '') ?? 0,
+        ),
       ),
       GoRoute(path: '/profile/edit', builder: (context, state) => const EditProfileScreen()),
       GoRoute(path: '/profile/wallet', builder: (context, state) => const WalletScreen()),

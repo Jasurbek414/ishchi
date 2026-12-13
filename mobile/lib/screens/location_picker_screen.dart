@@ -139,7 +139,7 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
       _results = null;
       _searchController.text = place.name;
     });
-    _mapController.move(place.point, 17);
+    if (_ready) _mapController.move(place.point, 17);
     // The move resolves the address again; show the chosen one meanwhile.
     setState(() {
       _place = place;
@@ -155,7 +155,7 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
       _locating = false;
       if (me != null) _me = me;
     });
-    if (me != null) _mapController.move(me.point, 17);
+    if (me != null && _ready) _mapController.move(me.point, 17);
   }
 
   @override
@@ -179,7 +179,9 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
             },
             onTap: (_, point) {
               _searchFocus.unfocus();
-              _mapController.move(point, _mapController.camera.zoom < 15 ? 16 : _mapController.camera.zoom);
+              if (_ready) {
+                _mapController.move(point, _mapController.camera.zoom < 15 ? 16 : _mapController.camera.zoom);
+              }
             },
             onPositionChanged: _onPositionChanged,
           ),

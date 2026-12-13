@@ -51,6 +51,9 @@ public class User {
     @Column(name = "telegram_link_purpose", length = 20)
     private uz.ishchi.app.common.OtpPurpose telegramLinkPurpose;
 
+    @Column(name = "last_seen_at")
+    private Instant lastSeenAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

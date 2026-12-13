@@ -3,6 +3,48 @@ import 'package:flutter/material.dart';
 
 import '../core/api_config.dart';
 
+const _kMalePortraits = <String>[
+  'assets/avatars/avatar_worker_1.png',
+  'assets/avatars/avatar_electrician.png',
+  'assets/avatars/avatar_mechanic.png',
+  'assets/avatars/avatar_painter.png',
+  'assets/avatars/avatar_businessman.png',
+  'assets/avatars/avatar_young_man.png',
+  'assets/avatars/avatar_driver.png',
+  'assets/avatars/avatar_chef.png',
+  'assets/avatars/avatar_neutral.png',
+];
+
+const _kFemalePortraits = <String>[
+  'assets/avatars/avatar_businesswoman.png',
+  'assets/avatars/avatar_worker_2.png',
+  'assets/avatars/avatar_tailor.png',
+];
+
+const _kFemaleHints = <String>[
+  'nafisa', 'nozima', 'madina', 'malika', 'zarina', 'dilnoza', 'sevara',
+  'nilufar', 'gulnora', 'feruza', 'shahnoza', 'aziza', 'kamola', 'munira',
+  'barno', 'nigora', 'umida', 'dildora', 'zulfiya', 'gulchehra', 'oygul',
+  'lola', 'laylo', 'farida', 'saodat', 'zebo', 'gavhar', 'nodira', 'mohira',
+  'shahlo', 'dilfuza', 'gulbahor', 'parizoda', 'muslima', 'soliha', 'roziya',
+];
+
+/// Deterministically picks a clean studio portrait from bundled assets when a
+/// user has not yet uploaded or selected a custom profile picture.
+String defaultPortraitAssetFor(String name) {
+  final lower = name.trim().toLowerCase();
+  var hash = 0;
+  for (final code in lower.codeUnits) {
+    hash = (hash * 31 + code) & 0x7fffffff;
+  }
+  final words = lower.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  final first = words.isNotEmpty ? words.first : '';
+  final looksFemale = _kFemaleHints.contains(first) ||
+      words.any((w) => w.endsWith('ova') || w.endsWith('eva') || w.endsWith('ovna') || w.endsWith('evna') || w.endsWith('qizi'));
+  final list = looksFemale ? _kFemalePortraits : _kMalePortraits;
+  return list[hash % list.length];
+}
+
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
     super.key,
@@ -17,16 +59,8 @@ class UserAvatar extends StatelessWidget {
   final double radius;
   final double? borderRadius;
 
-  String get _initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return '?';
-    final first = parts.first.substring(0, 1);
-    final second = parts.length > 1 ? parts.last.substring(0, 1) : '';
-    return (first + second).toUpperCase();
-  }
-
   String? get _fullUrl {
-    if (url == null || url!.isEmpty) return null;
+    if (url == null || url!.trim().isEmpty) return null;
     if (url!.startsWith('http')) return url;
     final base = ApiConfig.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
     return '$base$url';
@@ -55,35 +89,23 @@ class UserAvatar extends StatelessWidget {
     return ClipOval(child: child);
   }
 
-  Widget _buildFallback(ColorScheme cs) {
+  Widget _buildMandatoryPortrait() {
     final size = radius * 2;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: cs.primary.withValues(alpha: 0.12),
-        shape: borderRadius == null ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: borderRadius == null ? null : BorderRadius.circular(borderRadius!),
-      ),
-      child: Center(
-        child: Text(
-          _initials,
-          style: TextStyle(
-            color: cs.primary,
-            fontWeight: FontWeight.w700,
-            fontSize: radius * 0.6,
-          ),
-        ),
+    return _clip(
+      Image.asset(
+        defaultPortraitAssetFor(name),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final resolvedUrl = _fullUrl;
     if (resolvedUrl == null) {
-      return _buildFallback(cs);
+      return _buildMandatoryPortrait();
     }
 
     if (_isLocalPreset) {
@@ -99,8 +121,8 @@ class UserAvatar extends StatelessWidget {
               width: radius * 2,
               height: radius * 2,
               fit: BoxFit.cover,
-              placeholder: (context, _) => _buildFallback(cs),
-              errorWidget: (context, _, __) => _buildFallback(cs),
+              placeholder: (context, _) => _buildMandatoryPortrait(),
+              errorWidget: (context, _, __) => _buildMandatoryPortrait(),
             );
           },
         ),
@@ -113,8 +135,8 @@ class UserAvatar extends StatelessWidget {
         width: radius * 2,
         height: radius * 2,
         fit: BoxFit.cover,
-        placeholder: (context, _) => _buildFallback(cs),
-        errorWidget: (context, _, __) => _buildFallback(cs),
+        placeholder: (context, _) => _buildMandatoryPortrait(),
+        errorWidget: (context, _, __) => _buildMandatoryPortrait(),
       ),
     );
   }

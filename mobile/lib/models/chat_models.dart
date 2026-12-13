@@ -1,106 +1,270 @@
-enum ChatCategory { all, orders, services, archived }
+enum ChatCategory {
+  orders,
+  services;
 
-enum ChatMessageType { text, image, location }
+  static ChatCategory fromApi(String? raw) {
+    return raw?.toUpperCase() == 'ORDERS' ? ChatCategory.orders : ChatCategory.services;
+  }
+
+  String get apiValue => this == ChatCategory.orders ? 'ORDERS' : 'SERVICES';
+}
+
+enum ChatMessageType {
+  text,
+  image,
+  location;
+
+  static ChatMessageType fromApi(String? raw) {
+    return switch (raw?.toUpperCase()) {
+      'IMAGE' => ChatMessageType.image,
+      'LOCATION' => ChatMessageType.location,
+      _ => ChatMessageType.text,
+    };
+  }
+
+  String get apiValue => switch (this) {
+        ChatMessageType.image => 'IMAGE',
+        ChatMessageType.location => 'LOCATION',
+        ChatMessageType.text => 'TEXT',
+      };
+}
 
 class ChatMessageItem {
   const ChatMessageItem({
     required this.id,
+    required this.threadId,
+    required this.senderId,
     required this.isMe,
     required this.type,
+    required this.createdAt,
     this.text,
-    this.imagePath,
+    this.mediaUrl,
     this.locationAddress,
     this.latitude,
     this.longitude,
-    required this.timeLabel,
-    this.isRead = true,
+    this.isRead = false,
+    this.edited = false,
+    this.deleted = false,
+    this.replyToId,
+    this.replyToSenderName,
+    this.replyToPreview,
   });
 
-  final String id;
+  final int id;
+  final int threadId;
+  final int senderId;
   final bool isMe;
   final ChatMessageType type;
+  final DateTime createdAt;
   final String? text;
-  final String? imagePath;
+  final String? mediaUrl;
   final String? locationAddress;
   final double? latitude;
   final double? longitude;
-  final String timeLabel;
   final bool isRead;
+  final bool edited;
+  final bool deleted;
+  final int? replyToId;
+  final String? replyToSenderName;
+  final String? replyToPreview;
+
+  String get timeLabel {
+    final local = createdAt.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
+    return ChatMessageItem(
+      id: (json['id'] as num).toInt(),
+      threadId: (json['threadId'] as num).toInt(),
+      senderId: (json['senderId'] as num).toInt(),
+      isMe: json['isMe'] == true,
+      type: ChatMessageType.fromApi(json['type']?.toString()),
+      text: json['text']?.toString(),
+      mediaUrl: json['mediaUrl']?.toString(),
+      locationAddress: json['locationAddress']?.toString(),
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      isRead: json['isRead'] == true,
+      edited: json['edited'] == true,
+      deleted: json['deleted'] == true,
+      replyToId: (json['replyToId'] as num?)?.toInt(),
+      replyToSenderName: json['replyToSenderName']?.toString(),
+      replyToPreview: json['replyToPreview']?.toString(),
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+    );
+  }
 }
 
 class ChatThread {
   const ChatThread({
     required this.id,
+    required this.peerUserId,
     required this.peerName,
     required this.peerPhone,
-    this.avatarAsset,
-    this.avatarUrl,
-    required this.isOnline,
+    this.peerAvatarUrl,
+    this.peerRole,
+    this.isOnline = false,
+    this.peerLastSeenAt,
+    this.jobId,
     this.orderCode,
     this.orderTitle,
     this.orderStatusLabel,
     required this.category,
     required this.lastMessagePreview,
-    this.lastMessageIsImage = false,
-    this.lastMessageDeliveredByMe = false,
-    required this.timeLabel,
-    required this.unreadCount,
+    required this.lastMessageType,
+    this.lastMessageFromMe = false,
+    this.lastMessageRead = false,
+    required this.lastMessageAt,
+    this.unreadCount = 0,
     this.archived = false,
-    required this.messages,
   });
 
-  final String id;
+  final int id;
+  final int peerUserId;
   final String peerName;
   final String peerPhone;
-  final String? avatarAsset;
-  final String? avatarUrl;
+  final String? peerAvatarUrl;
+  final String? peerRole;
   final bool isOnline;
+  final DateTime? peerLastSeenAt;
+  final int? jobId;
   final String? orderCode;
   final String? orderTitle;
   final String? orderStatusLabel;
   final ChatCategory category;
   final String lastMessagePreview;
-  final bool lastMessageIsImage;
-  final bool lastMessageDeliveredByMe;
-  final String timeLabel;
+  final ChatMessageType lastMessageType;
+  final bool lastMessageFromMe;
+  final bool lastMessageRead;
+  final DateTime lastMessageAt;
   final int unreadCount;
   final bool archived;
-  final List<ChatMessageItem> messages;
 
-  String get initials {
-    final parts = peerName.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty) return '?';
-    if (parts.length == 1) return parts[0].substring(0, 1).toUpperCase();
-    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+  bool get lastMessageIsImage => lastMessageType == ChatMessageType.image;
+  bool get lastMessageIsLocation => lastMessageType == ChatMessageType.location;
+
+  String get timeLabel {
+    final local = lastMessageAt.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDay = DateTime(local.year, local.month, local.day);
+    final diff = today.difference(msgDay).inDays;
+    if (diff == 0) {
+      return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    }
+    if (diff == 1) return 'Kecha';
+    const months = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+    return '${local.day} ${months[local.month - 1]}';
+  }
+
+  String get lastSeenText {
+    if (isOnline) return 'Onlayn';
+    if (peerLastSeenAt == null) return 'Oxirgi marta yaqinda';
+    final local = peerLastSeenAt!.toLocal();
+    final diff = DateTime.now().difference(local);
+    if (diff.inMinutes < 60) {
+      return '${diff.inMinutes.clamp(1, 59)} daqiqa oldin';
+    }
+    if (diff.inHours < 24 && DateTime.now().day == local.day) {
+      return 'Bugun ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    }
+    return 'Oxirgi marta ${local.day}.${local.month.toString().padLeft(2, '0')}';
   }
 
   ChatThread copyWith({
-    String? lastMessagePreview,
-    bool? lastMessageIsImage,
-    bool? lastMessageDeliveredByMe,
-    String? timeLabel,
     int? unreadCount,
     bool? archived,
-    List<ChatMessageItem>? messages,
+    String? lastMessagePreview,
+    ChatMessageType? lastMessageType,
+    bool? lastMessageFromMe,
+    bool? lastMessageRead,
+    DateTime? lastMessageAt,
   }) {
     return ChatThread(
       id: id,
+      peerUserId: peerUserId,
       peerName: peerName,
       peerPhone: peerPhone,
-      avatarAsset: avatarAsset,
-      avatarUrl: avatarUrl,
+      peerAvatarUrl: peerAvatarUrl,
+      peerRole: peerRole,
       isOnline: isOnline,
+      peerLastSeenAt: peerLastSeenAt,
+      jobId: jobId,
       orderCode: orderCode,
       orderTitle: orderTitle,
       orderStatusLabel: orderStatusLabel,
       category: category,
       lastMessagePreview: lastMessagePreview ?? this.lastMessagePreview,
-      lastMessageIsImage: lastMessageIsImage ?? this.lastMessageIsImage,
-      lastMessageDeliveredByMe: lastMessageDeliveredByMe ?? this.lastMessageDeliveredByMe,
-      timeLabel: timeLabel ?? this.timeLabel,
+      lastMessageType: lastMessageType ?? this.lastMessageType,
+      lastMessageFromMe: lastMessageFromMe ?? this.lastMessageFromMe,
+      lastMessageRead: lastMessageRead ?? this.lastMessageRead,
+      lastMessageAt: lastMessageAt ?? this.lastMessageAt,
       unreadCount: unreadCount ?? this.unreadCount,
       archived: archived ?? this.archived,
-      messages: messages ?? this.messages,
+    );
+  }
+
+  factory ChatThread.fromJson(Map<String, dynamic> json) {
+    return ChatThread(
+      id: (json['id'] as num).toInt(),
+      peerUserId: (json['peerUserId'] as num).toInt(),
+      peerName: json['peerName']?.toString() ?? 'Foydalanuvchi',
+      peerPhone: json['peerPhone']?.toString() ?? '',
+      peerAvatarUrl: json['peerAvatarUrl']?.toString(),
+      peerRole: json['peerRole']?.toString(),
+      isOnline: json['peerOnline'] == true,
+      peerLastSeenAt: json['peerLastSeenAt'] != null
+          ? DateTime.tryParse(json['peerLastSeenAt'].toString())
+          : null,
+      jobId: (json['jobId'] as num?)?.toInt(),
+      orderCode: json['orderCode']?.toString(),
+      orderTitle: json['orderTitle']?.toString(),
+      orderStatusLabel: json['orderStatusLabel']?.toString(),
+      category: ChatCategory.fromApi(json['category']?.toString()),
+      lastMessagePreview: json['lastMessagePreview']?.toString() ?? '',
+      lastMessageType: ChatMessageType.fromApi(json['lastMessageType']?.toString()),
+      lastMessageFromMe: json['lastMessageFromMe'] == true,
+      lastMessageRead: json['lastMessageRead'] == true,
+      lastMessageAt: json['lastMessageAt'] != null
+          ? DateTime.tryParse(json['lastMessageAt'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+      archived: json['archived'] == true,
+    );
+  }
+}
+
+class ChatContact {
+  const ChatContact({
+    required this.userId,
+    required this.fullName,
+    required this.phone,
+    this.avatarUrl,
+    required this.role,
+    this.subtitle,
+    this.online = false,
+  });
+
+  final int userId;
+  final String fullName;
+  final String phone;
+  final String? avatarUrl;
+  final String role;
+  final String? subtitle;
+  final bool online;
+
+  factory ChatContact.fromJson(Map<String, dynamic> json) {
+    return ChatContact(
+      userId: (json['userId'] as num).toInt(),
+      fullName: json['fullName']?.toString() ?? '',
+      phone: json['phone']?.toString() ?? '',
+      avatarUrl: json['avatarUrl']?.toString(),
+      role: json['role']?.toString() ?? '',
+      subtitle: json['subtitle']?.toString(),
+      online: json['online'] == true,
     );
   }
 }

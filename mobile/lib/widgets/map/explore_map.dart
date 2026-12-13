@@ -3,6 +3,7 @@ import 'dart:math' show Point;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/api_exception.dart';
@@ -14,10 +15,17 @@ import 'map_tiles.dart';
 
 /// What the map asks the server for: the filters, and the visible area once the user has moved.
 class MapQuery {
-  const MapQuery({this.center, this.radiusDegrees, this.professionId, this.urgentOnly = false});
+  const MapQuery({
+    this.center,
+    this.radiusDegrees,
+    this.regionId,
+    this.professionId,
+    this.urgentOnly = false,
+  });
 
   final LatLng? center;
   final double? radiusDegrees;
+  final int? regionId;
   final int? professionId;
   final bool urgentOnly;
 }
@@ -30,10 +38,7 @@ class MapFilterOption {
   final String label;
 }
 
-/// A full-screen map of things with coordinates (jobs, workers, employers): grouped pins that
-/// split apart as you zoom in, a card for the tapped one, filters, "search this area" after
-/// moving, and the user's own position.
-class ExploreMap<T> extends StatefulWidget {
+class ExploreMap<T> extends ConsumerStatefulWidget {
   const ExploreMap({
     super.key,
     required this.load,
@@ -49,6 +54,9 @@ class ExploreMap<T> extends StatefulWidget {
     this.onItemOpen,
     this.showRegionSelector = true,
     this.initialRegionId,
+    this.bottomListTitle,
+    this.onViewAll,
+    this.listItemBuilder,
   });
 
   final Future<List<T>> Function(MapQuery query) load;
@@ -56,29 +64,23 @@ class ExploreMap<T> extends StatefulWidget {
   final LatLng Function(T item) pointOf;
   final Size markerSize;
   final Widget Function(BuildContext context, T item, bool selected) markerBuilder;
-
-  /// The panel for the selected item; [distance] is null until the user's position is known.
   final Widget Function(BuildContext context, T item, String? distance) cardBuilder;
   final String emptyText;
   final List<MapFilterOption> filters;
   final bool showUrgentFilter;
-
-  /// Optional callback when item is selected and tapped again or explicitly opened.
   final void Function(T item)? onItemOpen;
-
-  /// Whether to show the top horizontal region selector chips.
   final bool showRegionSelector;
   final int? initialRegionId;
-
-  /// Where to look when there is nothing to show and the user's position is unknown, e.g. the
-  /// place set in their profile.
   final LatLng? fallbackCenter;
+  final String? bottomListTitle;
+  final VoidCallback? onViewAll;
+  final Widget Function(BuildContext context, T item, String? distance)? listItemBuilder;
 
   @override
-  State<ExploreMap<T>> createState() => _ExploreMapState<T>();
+  ConsumerState<ExploreMap<T>> createState() => _ExploreMapState<T>();
 }
 
-class _ExploreMapState<T> extends State<ExploreMap<T>> {
+class _ExploreMapState<T> extends ConsumerState<ExploreMap<T>> {
   final _controller = MapController();
 
   List<T> _items = const [];
@@ -90,42 +92,41 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
   bool _ready = false;
   bool _moved = false;
   bool _fitPending = true;
+  bool _didAutoBroaden = false;
+  bool _sheetExpanded = false;
   int? _professionId;
   bool _urgentOnly = false;
 
   UzbekistanRegionGeo? _selectedRegion;
-
-  void _selectRegion(UzbekistanRegionGeo? region) {
-    setState(() {
-      _selectedRegion = region;
-      _moved = false;
-    });
-    if (region != null) {
-      _controller.move(region.center, region.defaultZoom);
-      _reload(area: true);
-    } else {
-      _fitPending = true;
-      _reload(area: false);
-    }
-  }
-
-  /// Bumped per request, so an older, slower answer cannot overwrite a newer one.
   int _generation = 0;
 
   @override
   void initState() {
     super.initState();
     if (widget.initialRegionId != null) {
-      try {
-        _selectedRegion = uzbekistanRegionsGeo.firstWhere((r) => r.id == widget.initialRegionId);
-      } catch (_) {}
+      _selectedRegion = uzbekistanRegionsGeo.where((r) => r.id == widget.initialRegionId).firstOrNull;
     }
     quietUserLocation().then((me) {
       if (!mounted || me == null) return;
       setState(() => _me = me);
-      if (_ready && !_loading && _items.isEmpty && _selectedRegion == null) _controller.move(me.point, 12);
+      if (_ready && !_loading && _items.isEmpty && _selectedRegion == null) {
+        _controller.move(me.point, 12);
+      }
     });
-    _reload(area: _selectedRegion != null);
+    _reload(area: false);
+  }
+
+  void _selectRegion(UzbekistanRegionGeo? region) {
+    setState(() {
+      _selectedRegion = region;
+      _moved = false;
+      _selected = null;
+    });
+    if (_ready && region != null) {
+      _controller.move(region.center, region.defaultZoom);
+    }
+    _fitPending = true;
+    _reload(area: false);
   }
 
   Future<void> _reload({required bool area}) async {
@@ -142,17 +143,28 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
         radiusDegrees: area && camera != null
             ? visibleRadiusDegrees(camera)
             : (region != null ? region.radiusKm / 111.0 : null),
+        regionId: area ? null : region?.id,
         professionId: _professionId,
         urgentOnly: _urgentOnly,
       ));
       if (!mounted || generation != _generation) return;
+
+      // If the user's initial region has 0 geo items on first load, broaden automatically
+      // to all of Uzbekistan so the map immediately shows real results.
+      if (!_didAutoBroaden && !area && region != null && items.isEmpty) {
+        _didAutoBroaden = true;
+        setState(() => _selectedRegion = null);
+        _fitPending = true;
+        await _reload(area: false);
+        return;
+      }
+
       setState(() {
         _items = items;
         _loading = false;
         _moved = false;
         final keep = _selected;
         _selected = keep != null && items.any((i) => widget.idOf(i) == widget.idOf(keep)) ? keep : null;
-        // A fresh search (not "this area") frames what it found.
         if (!area) _fitPending = true;
       });
       _fitIfNeeded();
@@ -174,16 +186,18 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
       if (region != null) {
         _controller.move(region.center, region.defaultZoom);
       } else {
-        _controller.move(_me?.point ?? widget.fallbackCenter ?? uzbekistanCenter,
-            _me != null || widget.fallbackCenter != null ? 12 : 6);
+        _controller.move(
+          _me?.point ?? widget.fallbackCenter ?? uzbekistanCenter,
+          _me != null || widget.fallbackCenter != null ? 11 : 5.6,
+        );
       }
     } else if (points.length == 1) {
-      _controller.move(points.first, 14);
+      _controller.move(points.first, 13.5);
     } else {
       _controller.fitCamera(CameraFit.coordinates(
         coordinates: points,
-        padding: const EdgeInsets.fromLTRB(48, 140, 48, 220),
-        maxZoom: 15,
+        padding: const EdgeInsets.fromLTRB(48, 120, 48, 220),
+        maxZoom: 14.5,
       ));
     }
   }
@@ -196,7 +210,7 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
       _locating = false;
       if (me != null) _me = me;
     });
-    if (me != null) {
+    if (me != null && _ready) {
       _controller.move(me.point, 14);
       setState(() => _moved = true);
     }
@@ -204,12 +218,12 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
 
   void _select(T item) {
     setState(() => _selected = item);
+    if (!_ready) return;
     final camera = _controller.camera;
-    // Keep the pin above the card that slides in at the bottom.
     final target = widget.pointOf(item);
-    final zoom = camera.zoom < 13 ? 13.0 : camera.zoom;
+    final zoom = camera.zoom < 12.5 ? 12.5 : camera.zoom;
     final pixel = camera.project(target, zoom);
-    _controller.move(camera.unproject(Point(pixel.x, pixel.y + 90), zoom), zoom);
+    _controller.move(camera.unproject(Point(pixel.x, pixel.y + 85), zoom), zoom);
   }
 
   String? _distanceTo(T item) {
@@ -218,11 +232,73 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
     return formatDistance(context, distanceBetween(me.point, widget.pointOf(item)));
   }
 
+  void _openMapTypeSheet() {
+    final current = ref.read(mapStyleProvider);
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  'Xarita turi',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final opt in MapStyleOption.values)
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  leading: Icon(
+                    opt == MapStyleOption.satellite
+                        ? Icons.satellite_alt_rounded
+                        : opt == MapStyleOption.osm
+                            ? Icons.map_outlined
+                            : Icons.layers_outlined,
+                    color: current == opt ? const Color(0xFF0B4DBB) : null,
+                  ),
+                  title: Text(
+                    opt.label,
+                    style: TextStyle(
+                      fontWeight: current == opt ? FontWeight.w700 : FontWeight.w500,
+                      color: current == opt ? const Color(0xFF0B4DBB) : null,
+                    ),
+                  ),
+                  trailing: current == opt ? const Icon(Icons.check_circle, color: Color(0xFF0B4DBB)) : null,
+                  onTap: () {
+                    ref.read(mapStyleProvider.notifier).state = opt;
+                    Navigator.pop(ctx);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final selected = _selected;
     final hasFilters = widget.filters.isNotEmpty || widget.showUrgentFilter;
+    final showBottomSheet = selected == null &&
+        _error == null &&
+        widget.bottomListTitle != null &&
+        widget.listItemBuilder != null &&
+        _items.isNotEmpty;
+    final sheetHeight = showBottomSheet ? (_sheetExpanded ? 290.0 : 185.0) : 0.0;
 
     final markers = [
       for (final item in _items)
@@ -242,7 +318,10 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
               }
             },
             child: widget.markerBuilder(
-                context, item, selected != null && widget.idOf(selected) == widget.idOf(item)),
+              context,
+              item,
+              selected != null && widget.idOf(selected) == widget.idOf(item),
+            ),
           ),
         ),
     ];
@@ -253,7 +332,7 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
           controller: _controller,
           myLocation: _me,
           attributionPadding: EdgeInsets.only(
-            bottom: 4 + MediaQuery.paddingOf(context).bottom,
+            bottom: (showBottomSheet ? sheetHeight + 4 : 4) + MediaQuery.paddingOf(context).bottom,
             right: 6,
           ),
           onMapReady: () {
@@ -280,14 +359,13 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
                   for (final ring in r.polygons)
                     Polygon(
                       points: ring,
-                      isFilled: true,
                       color: _selectedRegion?.id == r.id
-                          ? cs.primary.withValues(alpha: 0.16)
-                          : Colors.blue.withValues(alpha: 0.02),
+                          ? const Color(0xFF0B4DBB).withValues(alpha: 0.14)
+                          : const Color(0xFF0B4DBB).withValues(alpha: 0.02),
                       borderColor: _selectedRegion?.id == r.id
-                          ? cs.primary
-                          : cs.primary.withValues(alpha: 0.40),
-                      borderStrokeWidth: _selectedRegion?.id == r.id ? 2.8 : 1.2,
+                          ? const Color(0xFF0B4DBB)
+                          : const Color(0xFF0B4DBB).withValues(alpha: 0.35),
+                      borderStrokeWidth: _selectedRegion?.id == r.id ? 2.5 : 1.0,
                     ),
               ],
             ),
@@ -297,33 +375,30 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
                   Marker(
                     point: r.center,
                     width: 96,
-                    height: 28,
+                    height: 26,
                     alignment: Alignment.center,
                     child: GestureDetector(
                       onTap: () => _selectRegion(r),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: _selectedRegion?.id == r.id
-                              ? cs.primary
-                              : cs.surface.withValues(alpha: 0.90),
+                              ? const Color(0xFF0B4DBB)
+                              : cs.surface.withValues(alpha: 0.88),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: _selectedRegion?.id == r.id
-                                ? cs.primary
-                                : cs.primary.withValues(alpha: 0.35),
-                            width: 1.0,
+                                ? const Color(0xFF0B4DBB)
+                                : const Color(0xFF0B4DBB).withValues(alpha: 0.3),
                           ),
-                          boxShadow: const [
-                            BoxShadow(color: Colors.black12, blurRadius: 3, offset: Offset(0, 1)),
-                          ],
+                          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 3, offset: Offset(0, 1))],
                         ),
                         child: Text(
                           r.shortName,
                           textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
                             color: _selectedRegion?.id == r.id ? Colors.white : cs.onSurface,
                           ),
@@ -336,15 +411,15 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
             MarkerClusterLayerWidget(
               options: MarkerClusterLayerOptions(
                 markers: markers,
-                maxClusterRadius: 60,
-                disableClusteringAtZoom: 16,
+                maxClusterRadius: 55,
+                disableClusteringAtZoom: 15,
                 size: const Size(46, 46),
                 computeSize: (m) => ClusterBubble.sizeFor(m.length),
                 alignment: Alignment.center,
-                padding: const EdgeInsets.fromLTRB(48, 140, 48, 220),
-                maxZoom: 16,
+                padding: const EdgeInsets.fromLTRB(48, 130, 48, 220),
+                maxZoom: 15,
                 showPolygon: false,
-                spiderfyCircleRadius: 60,
+                spiderfyCircleRadius: 56,
                 markerChildBehavior: true,
                 builder: (context, group) => ClusterBubble(count: group.length),
               ),
@@ -352,126 +427,158 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
           ],
         ),
 
-        // Filters and the result count, over the top of the map.
+        // Top filter chips
         Positioned(
           left: 0,
           right: 0,
           top: 0,
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (widget.showRegionSelector)
-                  SizedBox(
-                    height: 44,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                      children: [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.showRegionSelector)
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    children: [
+                      _MapChip(
+                        label: 'Barcha hududlar',
+                        icon: Icons.public_rounded,
+                        selected: _selectedRegion == null,
+                        onTap: () => _selectRegion(null),
+                      ),
+                      for (final r in uzbekistanRegionsGeo)
                         _MapChip(
-                          label: 'Barcha hududlar',
-                          icon: Icons.public_rounded,
-                          selected: _selectedRegion == null,
-                          onTap: () => _selectRegion(null),
+                          label: r.shortName,
+                          icon: Icons.location_on_outlined,
+                          selected: _selectedRegion?.id == r.id,
+                          onTap: () => _selectRegion(_selectedRegion?.id == r.id ? null : r),
                         ),
-                        for (final r in uzbekistanRegionsGeo)
-                          _MapChip(
-                            label: r.shortName,
-                            selected: _selectedRegion?.id == r.id,
-                            onTap: () => _selectRegion(_selectedRegion?.id == r.id ? null : r),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
-                if (hasFilters) ...[
-                  const SizedBox(height: 4),
-                  SizedBox(
-                    height: 44,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-                      children: [
-                        if (widget.showUrgentFilter)
-                          _MapChip(
-                            label: context.l10n.urgentOnlyFilter,
-                            icon: Icons.bolt_rounded,
-                            selected: _urgentOnly,
-                            color: cs.error,
-                            onTap: () {
-                              setState(() => _urgentOnly = !_urgentOnly);
-                              _reload(area: false);
-                            },
-                          ),
-                        if (widget.filters.isNotEmpty)
-                          _MapChip(
-                            label: context.l10n.allFilterOption,
-                            selected: _professionId == null,
-                            onTap: () {
-                              if (_professionId == null) return;
-                              setState(() => _professionId = null);
-                              _reload(area: false);
-                            },
-                          ),
-                        for (final f in widget.filters)
-                          _MapChip(
-                            label: f.label,
-                            selected: _professionId == f.id,
-                            onTap: () {
-                              setState(() => _professionId = _professionId == f.id ? null : f.id);
-                              _reload(area: false);
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: _moved
-                        ? Center(
-                            key: const ValueKey('area'),
-                            child: SearchAreaButton(onPressed: () => _reload(area: true), loading: _loading),
-                          )
-                        : (!_loading && _error == null && _items.isNotEmpty)
-                            ? _CountPill(key: const ValueKey('count'), text: context.l10n.mapResultsCount(_items.length))
-                            : (!_loading && _error == null && _items.isEmpty)
-                                ? _CountPill(key: const ValueKey('empty_top'), text: widget.emptyText)
-                                : const SizedBox.shrink(key: ValueKey('none')),
+                ),
+              if (hasFilters) ...[
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 42,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                    children: [
+                      if (widget.showUrgentFilter)
+                        _MapChip(
+                          label: 'Faqat shoshilinch',
+                          icon: Icons.bolt_rounded,
+                          selected: _urgentOnly,
+                          color: cs.error,
+                          onTap: () {
+                            setState(() => _urgentOnly = !_urgentOnly);
+                            _reload(area: false);
+                          },
+                        ),
+                      if (widget.filters.isNotEmpty)
+                        _MapChip(
+                          label: context.l10n.allFilterOption,
+                          selected: _professionId == null,
+                          onTap: () {
+                            if (_professionId == null) return;
+                            setState(() => _professionId = null);
+                            _reload(area: false);
+                          },
+                        ),
+                      for (final f in widget.filters)
+                        _MapChip(
+                          label: f.label,
+                          selected: _professionId == f.id,
+                          onTap: () {
+                            setState(() => _professionId = _professionId == f.id ? null : f.id);
+                            _reload(area: false);
+                          },
+                        ),
+                    ],
                   ),
                 ),
               ],
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: _moved
+                      ? Center(
+                          key: const ValueKey('area'),
+                          child: SearchAreaButton(onPressed: () => _reload(area: true), loading: _loading),
+                        )
+                      : (!_loading && _error == null && _items.isNotEmpty)
+                          ? _CountPill(key: const ValueKey('count'), text: context.l10n.mapResultsCount(_items.length))
+                          : (!_loading && _error == null && _items.isEmpty)
+                              ? _CountPill(key: const ValueKey('empty_top'), text: widget.emptyText)
+                              : const SizedBox.shrink(key: ValueKey('none')),
+                ),
+              ),
+            ],
           ),
         ),
 
         if (_loading && !_moved)
-          const Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: LinearProgressIndicator(minHeight: 2))),
+          const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator(minHeight: 2.5)),
 
-        // Controls on the right, kept above the card.
+        // Bottom-left "Xarita turi" switcher button
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          left: 12,
+          bottom: (selected != null ? 195 : (showBottomSheet ? sheetHeight + 12 : 24)) +
+              MediaQuery.paddingOf(context).bottom,
+          child: Material(
+            color: isDark ? const Color(0xFF1A1F29) : Colors.white,
+            elevation: 3,
+            shadowColor: Colors.black26,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              onTap: _openMapTypeSheet,
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.layers_outlined, size: 17, color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Xarita turi',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.keyboard_arrow_down_rounded,
+                        size: 18, color: isDark ? Colors.white70 : const Color(0xFF475569)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        // Zoom + GPS controls on right
         AnimatedPositioned(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           right: 12,
-          bottom: (selected != null ? 220 : 38) + MediaQuery.paddingOf(context).bottom,
+          bottom: (selected != null ? 195 : (showBottomSheet ? sheetHeight + 12 : 24)) +
+              MediaQuery.paddingOf(context).bottom,
           child: MapControls(controller: _controller, onLocate: _locate, locating: _locating),
         ),
 
-        // The selected item, or what went wrong, or that there is nothing here.
-        Positioned(
-          left: 12,
-          right: 12,
-          // Leaves the strip at the very bottom for the map's attribution.
-          bottom: 24 + MediaQuery.paddingOf(context).bottom,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            transitionBuilder: (child, animation) => SlideTransition(
-              position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(animation),
-              child: FadeTransition(opacity: animation, child: child),
-            ),
+        // Selected card or Error banner
+        if (selected != null || _error != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 20 + MediaQuery.paddingOf(context).bottom,
             child: selected != null
                 ? KeyedSubtree(
                     key: ValueKey(widget.idOf(selected)),
@@ -499,17 +606,111 @@ class _ExploreMapState<T> extends State<ExploreMap<T>> {
                       ],
                     ),
                   )
-                : _error != null
-                    ? _NoticeCard(
-                        key: const ValueKey('error'),
-                        icon: Icons.wifi_off_rounded,
-                        text: _error is ApiException ? (_error as ApiException).message : context.l10n.locationUnavailable,
-                        action: context.l10n.retryAction,
-                        onAction: () => _reload(area: false),
-                      )
-                    : const SizedBox.shrink(key: ValueKey('nothing')),
+                : _NoticeCard(
+                    key: const ValueKey('error'),
+                    icon: Icons.wifi_off_rounded,
+                    text: _error is ApiException ? (_error as ApiException).message : context.l10n.locationUnavailable,
+                    action: context.l10n.retryAction,
+                    onAction: () => _reload(area: false),
+                  ),
           ),
-        ),
+
+        // Bottom Sheet List ("Yaqin atrofdagi ...")
+        if (showBottomSheet)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              height: sheetHeight + MediaQuery.paddingOf(context).bottom,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF141820) : Colors.white,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.10),
+                    blurRadius: 18,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  children: [
+                    GestureDetector(
+                      onTap: () => setState(() => _sheetExpanded = !_sheetExpanded),
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 12, 6),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 4,
+                              margin: const EdgeInsets.only(bottom: 8),
+                              decoration: BoxDecoration(
+                                color: isDark ? Colors.white24 : const Color(0xFFCBD5E1),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    widget.bottomListTitle!,
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                                if (widget.onViewAll != null)
+                                  TextButton(
+                                    onPressed: widget.onViewAll,
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: const Color(0xFF0B4DBB),
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text("Barchasini ko'rish",
+                                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                                        SizedBox(width: 2),
+                                        Icon(Icons.arrow_forward_rounded, size: 15),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                        itemCount: _items.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (ctx, i) {
+                          final item = _items[i];
+                          return GestureDetector(
+                            onTap: () => _select(item),
+                            child: widget.listItemBuilder!(ctx, item, _distanceTo(item)),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -527,7 +728,7 @@ class _MapChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final accent = color ?? cs.primary;
+    final accent = color ?? const Color(0xFF0B4DBB);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Material(
@@ -539,19 +740,19 @@ class _MapChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 16, color: selected ? Colors.white : accent),
-                  const SizedBox(width: 4),
+                  Icon(icon, size: 15, color: selected ? Colors.white : accent),
+                  const SizedBox(width: 5),
                 ],
                 Text(
                   label,
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 13,
+                    fontSize: 12.5,
                     color: selected ? Colors.white : cs.onSurface,
                   ),
                 ),
@@ -618,8 +819,6 @@ class _NoticeCard extends StatelessWidget {
   }
 }
 
-/// The card shown at the bottom for the selected pin: a leading picture, two lines of text, a
-/// row of small facts and one main action.
 class MapItemCard extends StatelessWidget {
   const MapItemCard({
     super.key,
@@ -709,6 +908,7 @@ class MapItemCard extends StatelessWidget {
                       FilledButton(
                         onPressed: onAction,
                         style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF0B4DBB),
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           minimumSize: const Size(0, 38),
                         ),
@@ -738,7 +938,6 @@ class MapItemCard extends StatelessWidget {
   }
 }
 
-/// A small icon and text, e.g. the price or the distance.
 class MapFact extends StatelessWidget {
   const MapFact({super.key, required this.icon, required this.text, this.strong = false});
 
@@ -749,7 +948,7 @@ class MapFact extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final color = strong ? cs.primary : cs.onSurfaceVariant;
+    final color = strong ? const Color(0xFF0B4DBB) : cs.onSurfaceVariant;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

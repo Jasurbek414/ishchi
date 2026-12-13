@@ -19,6 +19,7 @@ import '../data/profile_repository.dart';
 import '../data/promo_banner_repository.dart';
 import '../data/wallet_repository.dart';
 import '../data/worker_repository.dart';
+import '../data/chat_repository.dart';
 import '../data/contract_repository.dart';
 
 /// Overridden in `main()` with an instance opened before `runApp`, so providers that restore a
@@ -77,6 +78,9 @@ final savedSearchRepositoryProvider =
 
 final reportRepositoryProvider =
     Provider<ReportRepository>((ref) => ReportRepository(ref.watch(apiClientProvider)));
+
+final chatRepositoryProvider =
+    Provider<ChatRepository>((ref) => ChatRepository(ref.watch(apiClientProvider)));
 
 final geoRepositoryProvider = Provider<GeoRepository>((ref) => GeoRepository(ref.watch(apiClientProvider)));
 
