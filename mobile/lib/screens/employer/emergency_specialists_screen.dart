@@ -277,47 +277,66 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
             children: [
               // Search Field
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: "Mutaxassis yoki xizmat qidirish...",
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() {});
-                            },
-                          )
-                        : null,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                child: Container(
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1A1F29) : const Color(0xFFF1F4F9),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark ? Colors.white10 : const Color(0xFFE4E9F1),
+                    ),
                   ),
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => setState(() {}),
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: "Mutaxassis yoki xizmat qidiring...",
+                      hintStyle: TextStyle(
+                        fontSize: 13.5,
+                        color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                      ),
+                      prefixIcon: Icon(
+                        PhosphorIconsRegular.magnifyingGlass,
+                        size: 19,
+                        color: isDark ? Colors.white60 : const Color(0xFF334155),
+                      ),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {});
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => setState(() {}),
+                  ),
                 ),
               ),
 
               // Region Filter Selector Row
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Row(
                   children: [
                     Expanded(
                       child: InkWell(
                         onTap: () => _openRegionPicker(context),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1E2128) : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(10),
+                            color: isDark ? const Color(0xFF1E2128) : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: _selectedRegionId != null
-                                  ? (isDark ? const Color(0xFF3B82F6).withValues(alpha: 0.5) : const Color(0xFF93C5FD))
-                                  : (isDark ? Colors.white10 : const Color(0xFFE2E8F0)),
+                              color: isDark ? Colors.white10 : const Color(0xFFE2E8F0),
                             ),
                           ),
                           child: Row(
@@ -325,22 +344,16 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
                               Icon(
                                 PhosphorIconsRegular.mapPin,
                                 size: 16,
-                                color: _selectedRegionId != null
-                                    ? const Color(0xFF2563EB)
-                                    : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+                                color: const Color(0xFF0B4DBB),
                               ),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  _selectedRegionName != null
-                                      ? "Hudud: $_selectedRegionName"
-                                      : "Hudud: Barcha viloyatlar",
+                                  _selectedRegionName ?? "Barcha viloyatlar",
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w600,
-                                    color: _selectedRegionId != null
-                                        ? (isDark ? Colors.white : const Color(0xFF1E293B))
-                                        : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                                    color: isDark ? Colors.white : const Color(0xFF1E293B),
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -349,49 +362,53 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
                               Icon(
                                 PhosphorIconsRegular.caretDown,
                                 size: 14,
-                                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                                color: isDark ? Colors.white38 : const Color(0xFF64748B),
                               ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                    if (_selectedRegionId != null) ...[
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () {
-                          setState(() {
-                            _selectedRegionId = null;
-                            _selectedRegionName = null;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF262B35) : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: isDark ? Colors.white10 : const Color(0xFFE2E8F0),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(PhosphorIconsRegular.x, size: 13, color: isDark ? Colors.white60 : const Color(0xFF64748B)),
-                              const SizedBox(width: 4),
-                              Text(
-                                "Barchasi",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                ),
-                              ),
-                            ],
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: () {
+                        setState(() {
+                          _selectedRegionId = null;
+                          _selectedRegionName = null;
+                          _selectedSpecialty = null;
+                          _searchController.clear();
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E2128) : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isDark ? Colors.white10 : const Color(0xFFE2E8F0),
                           ),
                         ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              PhosphorIconsRegular.slidersHorizontal,
+                              size: 15,
+                              color: isDark ? Colors.white70 : const Color(0xFF334155),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              "Barchasi",
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.white70 : const Color(0xFF1E293B),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -418,11 +435,11 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Text(
-            "Mutaxassislik yo'nalishini tanlang:",
+            "Mutaxassislik yo'nalishini tanlang",
             style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white70 : const Color(0xFF334155),
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
             ),
           ),
         ),
@@ -439,11 +456,11 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
   Widget _buildSpecialtyCard(BuildContext context, SpecialtyItem item, bool isDark) {
     final isAll = item.id == 'all';
     final iconBg = isDark
-        ? (isAll ? const Color(0xFF381A22) : const Color(0xFF262B35))
-        : (isAll ? const Color(0xFFFFF1F2) : const Color(0xFFF1F5F9));
+        ? (isAll ? const Color(0xFF381A22) : const Color(0xFF1E3A5F).withValues(alpha: 0.5))
+        : (isAll ? const Color(0xFFFFF1F2) : const Color(0xFFEDF3FF));
     final iconColor = isDark
-        ? (isAll ? const Color(0xFFFB7185) : Colors.white70)
-        : (isAll ? const Color(0xFFE11D48) : const Color(0xFF334155));
+        ? (isAll ? const Color(0xFFFB7185) : const Color(0xFF60A5FA))
+        : (isAll ? const Color(0xFFE11D48) : const Color(0xFF0B4DBB));
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),

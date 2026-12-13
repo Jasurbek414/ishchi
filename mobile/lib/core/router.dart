@@ -9,6 +9,7 @@ import '../screens/auth/login_screen.dart';
 import '../screens/auth/otp_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/change_password_screen.dart';
+import '../screens/chat_detail_screen.dart';
 import '../screens/edit_profile_screen.dart';
 import '../screens/employer/emergency_specialists_screen.dart';
 import '../screens/employer/employer_shell.dart';
@@ -71,7 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         }
         return homePathFor(auth.role!);
       }
-      if (path.startsWith('/profile/') || path.startsWith('/notifications')) return null;
+      if (path.startsWith('/profile/') || path.startsWith('/notifications') || path.startsWith('/chat/')) return null;
 
       final home = homePathFor(auth.role!)!;
       if (!path.startsWith(home)) {
@@ -89,6 +90,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/forgot-password', builder: (context, state) => const ForgotPasswordScreen()),
       GoRoute(path: '/notifications', builder: (context, state) => const NotificationsScreen()),
+      GoRoute(
+        path: '/chat/:threadId',
+        builder: (context, state) => ChatDetailScreen(threadId: state.pathParameters['threadId']!),
+      ),
       GoRoute(path: '/profile/edit', builder: (context, state) => const EditProfileScreen()),
       GoRoute(path: '/profile/wallet', builder: (context, state) => const WalletScreen()),
       GoRoute(path: '/profile/public-announcement', builder: (context, state) => const PublicAnnouncementScreen()),

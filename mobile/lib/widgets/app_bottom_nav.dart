@@ -4,24 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 /// Extra bottom padding scrollable tab content needs so its last item isn't
-/// hidden behind the floating [AppBottomNav] pill once the Scaffold uses
-/// `extendBody: true` (required so the pill's frosted-glass blur has real
-/// page content behind it instead of a flat, unrelated background color).
-///
-/// Under a Scaffold with `extendBody: true` the body's MediaQuery bottom padding ALREADY includes
-/// the height of the bottom bar (measured: 80 = 66 + 14 on a phone without a gesture bar). The old
-/// formula added the bar's height on top of that, so lists ended 80 px too early and, worse, the
-/// "new job" button floated ~108 px above the bar instead of ~16 px.
+/// hidden behind the [AppBottomNav].
 double bottomNavClearance(BuildContext context) {
-  return MediaQuery.paddingOf(context).bottom + 12;
+  return MediaQuery.paddingOf(context).bottom + 14;
 }
 
 class NavItem {
-  const NavItem({required this.icon, required this.activeIcon, required this.label});
+  const NavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    this.badgeCount = 0,
+  });
 
   final IconData icon;
   final IconData activeIcon;
   final String label;
+  final int badgeCount;
 }
 
 class AppBottomNav extends StatelessWidget {
@@ -38,21 +37,29 @@ class AppBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF161A22) : Colors.white;
+    final borderColor = isDark ? Colors.white10 : const Color(0xFFE5EAF2);
+
     return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(24),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
-            height: 66,
+            height: 68,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             decoration: BoxDecoration(
-              color: cs.surface.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5), width: 1),
+              color: bgColor.withValues(alpha: 0.94),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: borderColor, width: 1),
               boxShadow: [
-                BoxShadow(color: cs.shadow.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 10)),
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: isDark ? 0.35 : 0.08),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
               ],
             ),
             child: Row(
@@ -88,42 +95,72 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final color = selected ? cs.primary : cs.onSurfaceVariant;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const activeBlue = Color(0xFF0B4DBB);
+    final activeBg = isDark ? const Color(0xFF1E3A5F) : const Color(0xFFEAF1FE);
+    final activeText = isDark ? const Color(0xFF60A5FA) : activeBlue;
+    final inactiveColor = isDark ? Colors.white60 : const Color(0xFF475569);
+    final color = selected ? activeText : inactiveColor;
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? cs.primary.withValues(alpha: 0.12) : Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(selected ? item.activeIcon : item.icon, color: color, size: 22),
-              const SizedBox(height: 3),
-              Text(
-                item.label,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 10,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? activeBg : Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(selected ? item.activeIcon : item.icon, color: color, size: 22),
+                if (item.badgeCount > 0)
+                  Positioned(
+                    right: -8,
+                    top: -5,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFE11D48),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: Text(
+                          item.badgeCount > 99 ? '99+' : '${item.badgeCount}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              item.label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: color,
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
