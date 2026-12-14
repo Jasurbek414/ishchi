@@ -89,7 +89,7 @@ public class AdminController {
 
     @GetMapping("/stats")
     @PreAuthorize("hasAnyRole('ADMIN', 'OPERATOR')")
-    public StatsResponse stats() {
-        return adminService.stats();
+    public StatsResponse stats(@RequestParam(defaultValue = "30") int days) {
+        return adminService.stats(days);
     }
 }

@@ -28,4 +28,14 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     @Modifying
     @Query("delete from RefreshToken r where r.expiresAt < :cutoff or (r.revoked = true and r.createdAt < :cutoff)")
     int deleteSpentTokens(@Param("cutoff") Instant cutoff);
+
+    @Query(value = """
+            select cast((coalesce(last_used_at, created_at) at time zone 'Asia/Tashkent') as date) as day_date,
+                   count(distinct user_id) as cnt
+              from refresh_tokens
+             where coalesce(last_used_at, created_at) >= :since
+             group by day_date
+             order by day_date
+            """, nativeQuery = true)
+    List<Object[]> countActiveUsersGroupedByDay(@Param("since") Instant since);
 }

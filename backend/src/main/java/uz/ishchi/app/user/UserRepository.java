@@ -39,9 +39,24 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     long countByRole(uz.ishchi.app.common.Role role);
 
+    long countByRoleAndActiveTrue(uz.ishchi.app.common.Role role);
+
     long countByCreatedAtAfter(Instant instant);
 
     long countByCreatedAtBetween(Instant from, Instant to);
+
+    long countByRoleAndCreatedAtAfter(Role role, Instant instant);
+
+    long countByRoleAndCreatedAtBetween(Role role, Instant from, Instant to);
+
+    @Query(value = """
+            select cast((created_at at time zone 'Asia/Tashkent') as date) as day_date, count(*) as cnt
+              from users
+             where created_at >= :since
+             group by day_date
+             order by day_date
+            """, nativeQuery = true)
+    List<Object[]> countNewUsersGroupedByDay(@Param("since") Instant since);
 
     @Query("select distinct u.telegramChatId from User u where u.telegramChatId is not null and u.active = true")
     List<Long> findAllActiveTelegramChatIds();

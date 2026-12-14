@@ -15,6 +15,8 @@ import uz.ishchi.app.auth.OtpCodeRepository;
 import uz.ishchi.app.common.JobStatus;
 import uz.ishchi.app.common.Role;
 import uz.ishchi.app.common.exception.ApiException;
+import uz.ishchi.app.emergency.EmergencyApplicationRepository;
+import uz.ishchi.app.emergency.EmergencyApplicationStatus;
 import uz.ishchi.app.job.Job;
 import uz.ishchi.app.common.FileStorageService;
 import uz.ishchi.app.job.JobImageRepository;
@@ -24,15 +26,20 @@ import uz.ishchi.app.profile.WorkerProfile;
 import uz.ishchi.app.profile.WorkerProfileRepository;
 import uz.ishchi.app.profile.ProfileService;
 import uz.ishchi.app.profile.dto.ProfileResponse;
+import uz.ishchi.app.telephony.OperatorTicketRepository;
+import uz.ishchi.app.telephony.TicketStatus;
 import uz.ishchi.app.telegram.TelegramAwaitingFeedbackRepository;
 import uz.ishchi.app.telegram.TelegramFeedbackRepository;
 import uz.ishchi.app.telegram.TelegramJobDraftRepository;
+import uz.ishchi.app.user.RefreshTokenRepository;
 import uz.ishchi.app.user.User;
 import uz.ishchi.app.user.UserRepository;
 import uz.ishchi.app.wallet.WalletAccountRepository;
 import uz.ishchi.app.wallet.WalletService;
 
 import jakarta.persistence.criteria.JoinType;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -62,8 +69,14 @@ public class AdminService {
     private final OtpCodeRepository otpCodeRepository;
     private final TelegramAwaitingFeedbackRepository telegramAwaitingFeedbackRepository;
     private final TelegramJobDraftRepository telegramJobDraftRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final EmergencyApplicationRepository emergencyApplicationRepository;
+    private final OperatorTicketRepository operatorTicketRepository;
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Tashkent");
+    private static final String[] UZ_MONTHS = {
+            "yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"
+    };
 
     @Transactional(readOnly = true)
     public Page<AdminUserResponse> listUsers(Role role, Boolean active, Boolean verified, String search, Pageable pageable) {
@@ -253,13 +266,54 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public StatsResponse stats() {
+        return stats(30);
+    }
+
+    @Transactional(readOnly = true)
+    public StatsResponse stats(int requestedDays) {
+        int days = Math.max(7, Math.min(requestedDays, 90));
         LocalDate today = LocalDate.now(ZONE);
         Instant startOfToday = today.atStartOfDay(ZONE).toInstant();
         Instant startOfYesterday = today.minusDays(1).atStartOfDay(ZONE).toInstant();
+        LocalDate seriesStart = today.minusDays(days - 1L);
+        Instant currentPeriodStart = seriesStart.atStartOfDay(ZONE).toInstant();
+        Instant prevPeriodStart = seriesStart.minusDays(days).atStartOfDay(ZONE).toInstant();
+
         Map<String, Long> jobsByStatus = new LinkedHashMap<>();
         for (JobStatus status : JobStatus.values()) {
             jobsByStatus.put(status.name(), jobRepository.countByStatus(status));
         }
+
+        long curUsers = userRepository.countByCreatedAtAfter(currentPeriodStart);
+        long prevUsers = userRepository.countByCreatedAtBetween(prevPeriodStart, currentPeriodStart);
+        long curWorkers = userRepository.countByRoleAndCreatedAtAfter(Role.WORKER, currentPeriodStart);
+        long prevWorkers = userRepository.countByRoleAndCreatedAtBetween(Role.WORKER, prevPeriodStart, currentPeriodStart);
+        long curJobs = jobRepository.countByCreatedAtAfter(currentPeriodStart);
+        long prevJobs = jobRepository.countByCreatedAtBetween(prevPeriodStart, currentPeriodStart);
+
+        Map<LocalDate, Long> newUsersByDay = toDateCountMap(userRepository.countNewUsersGroupedByDay(currentPeriodStart));
+        Map<LocalDate, Long> activeUsersByDay = toDateCountMap(refreshTokenRepository.countActiveUsersGroupedByDay(currentPeriodStart));
+
+        List<StatsResponse.DailyGrowthPoint> growthSeries = new ArrayList<>(days);
+        for (int i = 0; i < days; i++) {
+            LocalDate d = seriesStart.plusDays(i);
+            long newCount = newUsersByDay.getOrDefault(d, 0L);
+            long activeCount = Math.max(newCount, activeUsersByDay.getOrDefault(d, 0L));
+            growthSeries.add(new StatsResponse.DailyGrowthPoint(
+                    d.toString(),
+                    formatShortUzDate(d),
+                    newCount,
+                    activeCount
+            ));
+        }
+
+        List<AdminJobResponse> recentJobs = listJobs(
+                null, null, PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "id"))
+        ).getContent();
+        List<AdminUserResponse> recentUsers = listUsers(
+                null, null, null, null, PageRequest.of(0, 8, Sort.by(Sort.Direction.DESC, "id"))
+        ).getContent().stream().filter(u -> u.role() != Role.ADMIN).limit(5).toList();
+
         return new StatsResponse(
                 userRepository.count(),
                 userRepository.countByRole(Role.WORKER),
@@ -274,7 +328,49 @@ public class AdminService {
                 telegramFeedbackRepository.countByResolvedFalse(),
                 reportRepository.countByResolvedFalse(),
                 walletAccountRepository.sumAllBalances(),
-                jobsByStatus
+                jobsByStatus,
+                userRepository.countByRoleAndActiveTrue(Role.WORKER),
+                jobRepository.count(),
+                workerProfileRepository.countByVerifiedFalse(),
+                emergencyApplicationRepository.countByStatus(EmergencyApplicationStatus.PENDING),
+                operatorTicketRepository.countByStatus(TicketStatus.NEW),
+                walletAccountRepository.sumAllStarsBalances(),
+                growthPercent(curUsers, prevUsers),
+                growthPercent(curWorkers, prevWorkers),
+                growthPercent(curJobs, prevJobs),
+                growthSeries,
+                recentJobs,
+                recentUsers
         );
+    }
+
+    private static double growthPercent(long current, long previous) {
+        if (previous <= 0) {
+            return current > 0 ? 100.0 : 0.0;
+        }
+        return Math.round(((double) (current - previous) / previous) * 1000.0) / 10.0;
+    }
+
+    private static String formatShortUzDate(LocalDate d) {
+        return String.format("%02d-%s", d.getDayOfMonth(), UZ_MONTHS[d.getMonthValue() - 1]);
+    }
+
+    private static Map<LocalDate, Long> toDateCountMap(List<Object[]> rows) {
+        Map<LocalDate, Long> map = new HashMap<>();
+        if (rows == null) return map;
+        for (Object[] row : rows) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) continue;
+            LocalDate day;
+            if (row[0] instanceof LocalDate ld) {
+                day = ld;
+            } else if (row[0] instanceof java.sql.Date sd) {
+                day = sd.toLocalDate();
+            } else {
+                day = LocalDate.parse(row[0].toString().substring(0, 10));
+            }
+            long count = ((Number) row[1]).longValue();
+            map.put(day, count);
+        }
+        return map;
     }
 }

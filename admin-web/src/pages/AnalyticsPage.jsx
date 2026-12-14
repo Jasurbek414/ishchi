@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
+import { api, ApiError } from '../api/client.js';
+import { useAppSettings } from '../settings/AppSettingsContext.jsx';
+
+export default function AnalyticsPage() {
+  const { walletEnabled, starsEnabled } = useAppSettings();
+  const [days, setDays] = useState(30);
+  const [stats, setStats] = useState(null);
+  const [mapStats, setMapStats] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    setError(null);
+    Promise.all([
+      api.get('/api/admin/stats', { days }),
+      api.get('/api/admin/map/stats').catch(() => null),
+    ])
+      .then(([s, m]) => {
+        setStats(s);
+        setMapStats(m);
+      })
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Hisobotni yuklab bo'lmadi"));
+  }, [days]);
+
+  function exportCsv() {
+    if (!stats?.userGrowthSeries?.length) return;
+    const rows = [
+      ['Sana', "Yangi ro'yxatdan o'tganlar", 'Faol foydalanuvchilar'].join(','),
+      ...stats.userGrowthSeries.map((r) => [r.date, r.newUsers, r.activeUsers].join(',')),
+    ];
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ishchi-analitika-${days}kun.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="m-0">Hisobotlar va analitika</h1>
+          <p className="mt-1 mb-0 text-[13.5px] text-text-secondary">
+            Kunlik o&apos;sish, hududlar bo&apos;yicha taqsimot va platforma ko&apos;rsatkichlari
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <option value={7}>So&apos;nggi 7 kun</option>
+            <option value={30}>So&apos;nggi 30 kun</option>
+            <option value={90}>So&apos;nggi 90 kun</option>
+          </select>
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={!stats?.userGrowthSeries?.length}
+            className="btn btn-primary inline-flex items-center gap-1.5"
+          >
+            <Download size={15} /> CSV yuklash
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="error-text">{error}</div>}
+      {!stats && !error && <div className="card text-text-secondary">Yuklanmoqda...</div>}
+
+      {stats && (
+        <>
+          <div className="stat-grid">
+            <div className="stat-card">
+              <div className="stat-value">{stats.totalUsers.toLocaleString('uz-UZ')}</div>
+              <div className="stat-label">Jami foydalanuvchilar ({stats.usersGrowthPct >= 0 ? `+${stats.usersGrowthPct}%` : `${stats.usersGrowthPct}%`})</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{stats.totalWorkers.toLocaleString('uz-UZ')}</div>
+              <div className="stat-label">Ishchilar (Faol: {stats.activeWorkers})</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{stats.totalEmployers.toLocaleString('uz-UZ')}</div>
+              <div className="stat-label">Ish beruvchilar</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{stats.totalJobs.toLocaleString('uz-UZ')}</div>
+              <div className="stat-label">Jami buyurtmalar (Faol: {stats.activeJobs})</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-value">{stats.telegramLinkedUsers.toLocaleString('uz-UZ')}</div>
+              <div className="stat-label">Telegram ulanganlar</div>
+            </div>
+            {(walletEnabled || starsEnabled) && (
+              <div className="stat-card">
+                <div className="stat-value">
+                  {walletEnabled
+                    ? `${Number(stats.walletTotalBalance || 0).toLocaleString('uz-UZ')} so'm`
+                    : `${Number(stats.totalStarsBalance || 0).toLocaleString('uz-UZ')} ★`}
+                </div>
+                <div className="stat-label">
+                  {walletEnabled ? 'Umumiy hamyon balansi' : 'Umumiy yulduzchalar balansi'}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {mapStats?.regions?.length > 0 && (
+            <div className="card">
+              <h3 className="mt-0 mx-0 mb-4">Hududlar bo&apos;yicha faollik</h3>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Hudud</th>
+                      <th>Ishchilar</th>
+                      <th>Faol e&apos;lonlar</th>
+                      <th>Holat</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mapStats.regions.map((r) => (
+                      <tr key={r.regionId}>
+                        <td><strong>{r.regionName}</strong></td>
+                        <td>{Number(r.workerCount || 0).toLocaleString('uz-UZ')}</td>
+                        <td>{Number(r.activeJobCount || 0).toLocaleString('uz-UZ')}</td>
+                        <td>
+                          <span className="badge badge-neutral">{r.operationMode || 'FULL_ACCESS'}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="card">
+            <h3 className="mt-0 mx-0 mb-4">Kunlik o&apos;sish jadvali (oxirgi {days} kun)</h3>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sana</th>
+                    <th>Yangi ro&apos;yxatdan o&apos;tganlar</th>
+                    <th>Faol sessiyalar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...(stats.userGrowthSeries || [])].reverse().slice(0, 15).map((row) => (
+                    <tr key={row.date}>
+                      <td>{row.date} ({row.label})</td>
+                      <td><strong>+{row.newUsers}</strong></td>
+                      <td>{row.activeUsers}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

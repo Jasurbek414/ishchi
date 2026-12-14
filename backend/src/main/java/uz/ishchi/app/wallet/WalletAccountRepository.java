@@ -21,4 +21,7 @@ public interface WalletAccountRepository extends JpaRepository<WalletAccount, Lo
 
     @Query("select coalesce(sum(w.balance), 0) from WalletAccount w")
     BigDecimal sumAllBalances();
+
+    @Query("select coalesce(sum(w.starsBalance), 0) from WalletAccount w")
+    long sumAllStarsBalances();
 }

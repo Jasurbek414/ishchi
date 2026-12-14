@@ -283,11 +283,23 @@ export default function UsersPage() {
   const toast = useToast();
   const { walletEnabled } = useAppSettings();
   const location = useLocation();
-  // Dashboard stat cards link here with an optional pre-filter in router state.
+  // Dashboard stat cards & Global Search link here with an optional pre-filter in router state.
   const [role, setRole] = useState(location.state?.role || '');
   const [status, setStatus] = useState(location.state?.status || '');
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState(location.state?.search || '');
+  const [search, setSearch] = useState(location.state?.search || '');
+
+  useEffect(() => {
+    if (location.state) {
+      if (location.state.role !== undefined) setRole(location.state.role || '');
+      if (location.state.status !== undefined) setStatus(location.state.status || '');
+      if (location.state.search !== undefined) {
+        setSearchInput(location.state.search || '');
+        setSearch(location.state.search || '');
+      }
+      setPage(0);
+    }
+  }, [location.state]);
   const [page, setPage] = useState(0);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);

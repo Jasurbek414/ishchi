@@ -24,10 +24,21 @@ function formatPayment(job) {
 export default function JobsPage() {
   const toast = useToast();
   const location = useLocation();
-  // Dashboard stat cards link here with an optional pre-filter in router state.
+  // Dashboard stat cards & Global Search link here with an optional pre-filter in router state.
   const [status, setStatus] = useState(location.state?.status || '');
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState(location.state?.search || '');
+  const [search, setSearch] = useState(location.state?.search || '');
+
+  useEffect(() => {
+    if (location.state) {
+      if (location.state.status !== undefined) setStatus(location.state.status || '');
+      if (location.state.search !== undefined) {
+        setSearchInput(location.state.search || '');
+        setSearch(location.state.search || '');
+      }
+      setPage(0);
+    }
+  }, [location.state]);
   const [page, setPage] = useState(0);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);

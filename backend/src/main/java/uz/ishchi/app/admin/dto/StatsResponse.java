@@ -1,6 +1,7 @@
 package uz.ishchi.app.admin.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 public record StatsResponse(
@@ -22,6 +23,20 @@ public record StatsResponse(
         long pendingFeedback,
         long openReports,
         BigDecimal walletTotalBalance,
-        Map<String, Long> jobsByStatus
+        Map<String, Long> jobsByStatus,
+        long activeWorkers,
+        long totalJobs,
+        long unverifiedWorkers,
+        long pendingContracts,
+        long openTickets,
+        long totalStarsBalance,
+        double usersGrowthPct,
+        double workersGrowthPct,
+        double jobsGrowthPct,
+        List<DailyGrowthPoint> userGrowthSeries,
+        List<AdminJobResponse> recentJobs,
+        List<AdminUserResponse> recentUsers
 ) {
+    public record DailyGrowthPoint(String date, String label, long newUsers, long activeUsers) {
+    }
 }

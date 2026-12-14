@@ -18,6 +18,7 @@ import SettingsPage from './pages/SettingsPage.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import EmergencyPage from './pages/EmergencyPage.jsx';
+import AnalyticsPage from './pages/AnalyticsPage.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 
 export default function App() {
@@ -50,6 +51,7 @@ export default function App() {
             <Route path="telegram" element={<TelegramPage />} />
             <Route path="wallet" element={<WalletPage />} />
             <Route path="landing" element={<LandingPage />} />
+            <Route path="analytics" element={<AnalyticsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>

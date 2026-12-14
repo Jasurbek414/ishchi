@@ -21,6 +21,10 @@ public interface WorkerProfileRepository extends JpaRepository<WorkerProfile, Lo
 
     boolean existsByUserId(Long userId);
 
+    long countByVerifiedFalse();
+
+    long countByAvailableTrue();
+
     @org.springframework.data.jpa.repository.Query("select p.avatarUrl from WorkerProfile p where p.user.id = :userId")
     Optional<String> findAvatarUrlByUserId(@org.springframework.data.repository.query.Param("userId") Long userId);
 
