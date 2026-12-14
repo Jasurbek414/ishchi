@@ -88,6 +88,22 @@ class FileStorageServiceTest {
     }
 
     @Test
+    void privateKycDocumentsStayIsolatedAndBlockTraversal(@TempDir Path dir) {
+        FileStorageService storage = service(dir);
+        String rel = storage.storePrivateKycDocument(new MockMultipartFile("selfie", "s.jpg", "image/jpeg", JPEG_HEADER));
+
+        assertThat(rel).startsWith("kyc-private/").endsWith(".jpg");
+        var loaded = storage.loadPrivateKycDocument(rel);
+        assertThat(loaded.contentType()).isEqualTo("image/jpeg");
+        assertThat(loaded.bytes()).isEqualTo(JPEG_HEADER);
+
+        assertThatThrownBy(() -> storage.loadPrivateKycDocument("../avatars/leak.png"))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> storage.loadPrivateKycDocument("kyc-private/../avatars/leak.png"))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
     void ignoresUnrelatedOrMissingValues(@TempDir Path dir) {
         FileStorageService service = service(dir);
 

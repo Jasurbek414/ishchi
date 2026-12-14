@@ -392,6 +392,7 @@ public class ChatService {
             regionName = ep.getRegion() != null ? ep.getRegion().getName() : null;
             districtName = ep.getDistrict() != null ? ep.getDistrict().getName() : null;
             about = ep.getAbout();
+            verified = ep.isVerified();
             ratingAvg = ep.getRatingAverage();
             ratingCount = ep.getRatingCount();
         } else if (wp != null) {

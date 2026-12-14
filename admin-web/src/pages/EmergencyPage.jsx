@@ -26,7 +26,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { api, ApiError } from '../api/client.js';
+import { api, ApiError, getAccessToken } from '../api/client.js';
 import Modal from '../components/Modal.jsx';
 import { useToast } from '../components/Toast.jsx';
 import {
@@ -71,11 +71,14 @@ function initialsOf(name) {
 export default function EmergencyPage() {
   const toast = useToast();
   const [stats, setStats] = useState({ pendingCount: 0, approvedCount: 0, rejectedCount: 0, totalSpecialists: 0 });
+  const [kycStats, setKycStats] = useState({ pendingCount: 0, approvedCount: 0, rejectedCount: 0, totalCount: 0 });
   const [globalStats, setGlobalStats] = useState(null);
   const [applications, setApplications] = useState([]);
+  const [kycSubmissions, setKycSubmissions] = useState([]);
   const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('WORKERS'); // WORKERS | ALL | PENDING | APPROVED | REJECTED
+  const [statusFilter, setStatusFilter] = useState('WORKERS'); // WORKERS | KYC_PENDING | KYC_ALL | ALL | PENDING | APPROVED | REJECTED
+  const [kycSubStatus, setKycSubStatus] = useState(''); // '' | PENDING | APPROVED | REJECTED
   const [categoryFilter, setCategoryFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('list'); // list | grid
@@ -86,19 +89,25 @@ export default function EmergencyPage() {
 
   const [selectedApp, setSelectedApp] = useState(null);
   const [selectedWorker, setSelectedWorker] = useState(null);
+  const [selectedKyc, setSelectedKyc] = useState(null);
   const [rejectModalApp, setRejectModalApp] = useState(null);
+  const [rejectModalKyc, setRejectModalKyc] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState(null);
 
+  const isKycMode = statusFilter === 'KYC_PENDING' || statusFilter === 'KYC_ALL';
+
   const fetchStats = useCallback(async () => {
     try {
-      const [em, gl] = await Promise.all([
+      const [em, gl, ky] = await Promise.all([
         api.get('/api/admin/emergency/stats').catch(() => null),
         api.get('/api/admin/stats', { days: 30 }).catch(() => null),
+        api.get('/api/admin/kyc/stats').catch(() => null),
       ]);
       if (em) setStats(em);
       if (gl) setGlobalStats(gl);
+      if (ky) setKycStats(ky);
     } catch {
       // keep existing
     }
@@ -107,7 +116,31 @@ export default function EmergencyPage() {
   const fetchList = useCallback(async () => {
     setLoading(true);
     try {
-      if (statusFilter === 'WORKERS') {
+      if (statusFilter === 'KYC_PENDING' || statusFilter === 'KYC_ALL') {
+        const effectiveStatus = statusFilter === 'KYC_PENDING' ? 'PENDING' : kycSubStatus || undefined;
+        const data = await api.get('/api/admin/kyc/submissions', {
+          status: effectiveStatus,
+          search: searchQuery.trim() || undefined,
+          page,
+          size: pageSize,
+        });
+        const list = data?.content || [];
+        setKycSubmissions(list);
+        setTotalPages(data?.totalPages || 1);
+        setTotalElements(data?.totalElements ?? list.length);
+        setSelectedApp(null);
+        setSelectedWorker(null);
+        setSelectedKyc((cur) => {
+          if (cur) {
+            const refreshed = list.find((item) => item.id === cur.id);
+            if (refreshed) return refreshed;
+          }
+          if (typeof window !== 'undefined' && window.innerWidth >= 1280 && !cur) {
+            return list[0] || null;
+          }
+          return cur;
+        });
+      } else if (statusFilter === 'WORKERS') {
         const data = await api.get('/api/admin/users', {
           role: 'WORKER',
           search: searchQuery.trim() || undefined,
@@ -120,6 +153,7 @@ export default function EmergencyPage() {
         setTotalPages(data?.totalPages || 1);
         setTotalElements(data?.totalElements ?? list.length);
         setSelectedApp(null);
+        setSelectedKyc(null);
         setSelectedWorker((cur) => {
           if (cur) {
             const refreshed = list.find((w) => w.id === cur.id);
@@ -139,6 +173,7 @@ export default function EmergencyPage() {
         setTotalPages(data?.totalPages || 1);
         setTotalElements(data?.totalElements ?? list.length);
         setSelectedWorker(null);
+        setSelectedKyc(null);
         setSelectedApp((cur) => {
           if (cur) {
             const updated = list.find((a) => a.id === cur.id);
@@ -155,7 +190,7 @@ export default function EmergencyPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, searchQuery, page, pageSize, toast]);
+  }, [statusFilter, kycSubStatus, searchQuery, page, pageSize, toast]);
 
   useEffect(() => {
     fetchStats();
@@ -234,6 +269,41 @@ export default function EmergencyPage() {
     }
   }
 
+  async function handleApproveKyc(sub) {
+    if (!window.confirm(`${sub.fullName} uchun shaxsni tasdiqlash (KYC) ni ma'qullaysizmi?`)) return;
+    setSubmitting(true);
+    try {
+      await api.post(`/api/admin/kyc/submissions/${sub.id}/approve`, {});
+      toast.success(`${sub.fullName} KYC tasdiqlandi`);
+      fetchStats();
+      fetchList();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Tasdiqlashda xatolik');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRejectKycSubmit(e) {
+    e.preventDefault();
+    if (!rejectModalKyc) return;
+    setSubmitting(true);
+    try {
+      await api.post(`/api/admin/kyc/submissions/${rejectModalKyc.id}/reject`, {
+        reason: rejectionReason.trim(),
+      });
+      toast.success('KYC arizasi rad etildi');
+      setRejectModalKyc(null);
+      setRejectionReason('');
+      fetchStats();
+      fetchList();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Rad etishda xatolik');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleToggleEmergency(app) {
     if (!app.workerId) return;
     try {
@@ -248,6 +318,26 @@ export default function EmergencyPage() {
   }
 
   function handleExport() {
+    if (isKycMode) {
+      if (!kycSubmissions.length) return toast.error("Eksport qilish uchun ma'lumot yo'q");
+      exportCsv(
+        'ishchi-kyc-arizalar.csv',
+        ['KYC ID', 'User ID', 'F.I.Sh', 'Rol', 'Telefon', 'Hujjat turi', 'Hujjat raqami', 'Holat', 'Sana'],
+        kycSubmissions.map((k) => [
+          k.id,
+          k.userId,
+          k.fullName || '',
+          k.role === 'EMPLOYER' ? 'Ish beruvchi' : 'Ishchi',
+          k.phone,
+          k.documentType === 'PASSPORT' ? 'Pasport' : 'ID karta',
+          k.documentNumber || '',
+          STATUS_META[k.status]?.label || k.status,
+          formatShortDateUz(k.submittedAt),
+        ])
+      );
+      toast.success('KYC ro‘yxati CSV yuklandi');
+      return;
+    }
     if (statusFilter === 'WORKERS') {
       if (!workers.length) return toast.error("Eksport qilish uchun ma'lumot yo'q");
       exportCsv(
@@ -297,9 +387,9 @@ export default function EmergencyPage() {
         title="Ustalar va KYC"
         subtitle="Ustalarni boshqarish, identifikatsiya (KYC) hujjatlari va 24/7 shartnoma arizalari"
         badge={
-          stats.pendingCount > 0 && (
+          (kycStats.pendingCount > 0 || stats.pendingCount > 0) && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-bold bg-rose-500/12 text-rose-600 border border-rose-500/20">
-              KYC navbati: {stats.pendingCount}
+              KYC navbati: {kycStats.pendingCount} · 24/7: {stats.pendingCount}
             </span>
           )
         }
@@ -345,34 +435,35 @@ export default function EmergencyPage() {
           tone="emerald"
           label="KYC tasdiqlangan"
           value={globalStats ? fmt(kycVerifiedWorkers) : '—'}
-          sub={<span className="text-text-secondary">({kycVerifiedPct}%) · 24/7: {stats.totalSpecialists}</span>}
-          active={statusFilter === 'APPROVED'}
+          sub={<span className="text-text-secondary">({kycVerifiedPct}%) · Tasdiqlangan KYC: {kycStats.approvedCount}</span>}
+          active={statusFilter === 'KYC_ALL'}
           onClick={() => {
-            setStatusFilter('APPROVED');
+            setStatusFilter('KYC_ALL');
+            setKycSubStatus('');
             setPage(0);
           }}
         />
         <KpiCard
           icon={Clock}
           tone="amber"
-          label="Shartnoma (Kutilmoqda)"
-          value={fmt(stats.pendingCount)}
-          sub={<span className="text-amber-600">Tekshiruv navbati</span>}
-          active={statusFilter === 'PENDING'}
+          label="KYC tekshiruv navbati"
+          value={fmt(kycStats.pendingCount)}
+          sub={<span className="text-amber-600">Pasport + Selfie arizalari</span>}
+          active={statusFilter === 'KYC_PENDING'}
           onClick={() => {
-            setStatusFilter('PENDING');
+            setStatusFilter('KYC_PENDING');
             setPage(0);
           }}
         />
         <KpiCard
-          icon={XCircle}
+          icon={Zap}
           tone="rose"
-          label="Rad etilgan arizalar"
-          value={fmt(stats.rejectedCount)}
-          sub={<span className="text-text-secondary">Jami ariza: {allTotal}</span>}
-          active={statusFilter === 'REJECTED'}
+          label="24/7 Shartnoma navbati"
+          value={fmt(stats.pendingCount)}
+          sub={<span className="text-text-secondary">24/7 usta: {stats.totalSpecialists} · Rad: {stats.rejectedCount}</span>}
+          active={statusFilter === 'PENDING'}
           onClick={() => {
-            setStatusFilter('REJECTED');
+            setStatusFilter('PENDING');
             setPage(0);
           }}
         />
@@ -390,10 +481,12 @@ export default function EmergencyPage() {
               }}
               tabs={[
                 { value: 'WORKERS', label: 'Barcha ustalar', count: globalStats?.totalWorkers },
+                { value: 'KYC_PENDING', label: 'KYC kutilmoqda', count: kycStats.pendingCount },
+                { value: 'KYC_ALL', label: 'Barcha KYC', count: kycStats.totalCount },
                 { value: 'ALL', label: 'Shartnoma arizalari', count: allTotal },
-                { value: 'PENDING', label: 'Tekshirilmoqda', count: stats.pendingCount },
-                { value: 'APPROVED', label: 'Tasdiqlangan', count: stats.approvedCount },
-                { value: 'REJECTED', label: 'Rad etilgan', count: stats.rejectedCount },
+                { value: 'PENDING', label: '24/7 kutilmoqda', count: stats.pendingCount },
+                { value: 'APPROVED', label: '24/7 tasdiqlangan', count: stats.approvedCount },
+                { value: 'REJECTED', label: '24/7 rad etilgan', count: stats.rejectedCount },
               ]}
             />
           </div>
@@ -412,7 +505,23 @@ export default function EmergencyPage() {
                 />
               </div>
 
-              {statusFilter !== 'WORKERS' && (
+              {statusFilter === 'KYC_ALL' && (
+                <select
+                  className="select !py-1.5 text-[12.5px] max-w-full"
+                  value={kycSubStatus}
+                  onChange={(e) => {
+                    setKycSubStatus(e.target.value);
+                    setPage(0);
+                  }}
+                >
+                  <option value="">Barcha KYC holatlari</option>
+                  <option value="PENDING">Tekshirilmoqda</option>
+                  <option value="APPROVED">Tasdiqlangan</option>
+                  <option value="REJECTED">Rad etilgan</option>
+                </select>
+              )}
+
+              {!isKycMode && statusFilter !== 'WORKERS' && (
                 <select
                   className="select !py-1.5 text-[12.5px] max-w-full"
                   value={categoryFilter}
@@ -432,6 +541,7 @@ export default function EmergencyPage() {
                   type="button"
                   onClick={() => {
                     setStatusFilter('WORKERS');
+                    setKycSubStatus('');
                     setCategoryFilter('');
                     setSearchQuery('');
                     setPage(0);
@@ -442,7 +552,7 @@ export default function EmergencyPage() {
                 </button>
               )}
 
-              {statusFilter !== 'WORKERS' && (
+              {!isKycMode && statusFilter !== 'WORKERS' && (
                 <div className="flex items-center border border-line rounded-lg overflow-hidden ml-auto">
                   <button
                     type="button"
@@ -468,7 +578,114 @@ export default function EmergencyPage() {
               )}
             </div>
 
-            {statusFilter === 'WORKERS' ? (
+            {isKycMode ? (
+              <>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full border-collapse text-[13px]">
+                    <thead>
+                      <tr className="bg-bg/50 border-b border-line">
+                        <th className="py-2.5 px-3 text-left text-[11px] font-bold text-text-secondary">Foydalanuvchi</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Rol</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Telefon</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Hujjat</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Holat</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Yuborilgan</th>
+                      </tr>
+                    </thead>
+                    <tbody className={loading ? 'opacity-60' : ''}>
+                      {kycSubmissions.map((k) => {
+                        const meta = STATUS_META[k.status] || STATUS_META.PENDING;
+                        const isSelected = selectedKyc?.id === k.id;
+                        return (
+                          <tr
+                            key={k.id}
+                            onClick={() => setSelectedKyc(k)}
+                            className={`border-b border-line last:border-b-0 cursor-pointer transition-colors hover:bg-primary/[0.04] ${
+                              isSelected ? 'bg-primary/[0.07]' : ''
+                            }`}
+                          >
+                            <td className="py-2.5 px-3">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {k.avatarUrl ? (
+                                  <img
+                                    src={k.avatarUrl}
+                                    alt=""
+                                    className="w-9 h-9 rounded-full object-cover border border-line shrink-0"
+                                  />
+                                ) : (
+                                  <span className="w-9 h-9 rounded-full bg-primary/14 text-primary font-extrabold text-[12px] grid place-items-center shrink-0">
+                                    {initialsOf(k.fullName)}
+                                  </span>
+                                )}
+                                <div className="min-w-0">
+                                  <div className="font-bold text-text truncate max-w-[165px]">{k.fullName}</div>
+                                  <div className="text-[11px] text-text-secondary tabular-nums">
+                                    ID: #{k.userId} · KYC #{k.id}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2.5">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                  k.role === 'EMPLOYER'
+                                    ? 'bg-indigo-500/12 text-indigo-600'
+                                    : 'bg-blue-500/12 text-blue-600'
+                                }`}
+                              >
+                                {k.role === 'EMPLOYER' ? 'Ish beruvchi' : 'Ishchi'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-text tabular-nums whitespace-nowrap">{k.phone}</td>
+                            <td className="py-2.5 px-2.5 text-text-secondary">
+                              {k.documentType === 'PASSPORT' ? 'Pasport' : 'ID karta'}
+                              {k.documentNumber ? ` · ${k.documentNumber}` : ''}
+                            </td>
+                            <td className="py-2.5 px-2.5">
+                              <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${meta.pill}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
+                                {meta.label}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-text-secondary whitespace-nowrap tabular-nums">
+                              {formatShortDateUz(k.submittedAt)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="md:hidden divide-y divide-line">
+                  {kycSubmissions.map((k) => {
+                    const meta = STATUS_META[k.status] || STATUS_META.PENDING;
+                    return (
+                      <button
+                        key={k.id}
+                        type="button"
+                        onClick={() => setSelectedKyc(k)}
+                        className="w-full p-3.5 bg-transparent border-0 text-left flex items-center justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[13.5px] text-text truncate">{k.fullName}</div>
+                          <div className="text-[12px] text-text-secondary truncate">
+                            {k.role === 'EMPLOYER' ? 'Ish beruvchi' : 'Ishchi'} · {k.phone}
+                          </div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${meta.pill}`}>
+                          {meta.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {kycSubmissions.length === 0 && !loading && (
+                  <div className="empty-state">KYC arizalari topilmadi</div>
+                )}
+              </>
+            ) : statusFilter === 'WORKERS' ? (
               <>
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full border-collapse text-[13px]">
@@ -724,7 +941,7 @@ export default function EmergencyPage() {
               </div>
             )}
 
-            {statusFilter !== 'WORKERS' && filteredApps.length === 0 && !loading && (
+            {!isKycMode && statusFilter !== 'WORKERS' && filteredApps.length === 0 && !loading && (
               <div className="empty-state">Arizalar topilmadi</div>
             )}
 
@@ -744,14 +961,24 @@ export default function EmergencyPage() {
 
         {/* Right Split KYC Inspector */}
         <InspectorPanel
-          open={Boolean(selectedApp || selectedWorker)}
+          open={Boolean(selectedKyc || selectedApp || selectedWorker)}
           onClose={() => {
+            setSelectedKyc(null);
             setSelectedApp(null);
             setSelectedWorker(null);
           }}
-          title={selectedApp?.workerFullName || selectedWorker?.fullName || selectedWorker?.phone}
+          title={selectedKyc?.fullName || selectedApp?.workerFullName || selectedWorker?.fullName || selectedWorker?.phone}
         >
-          {selectedApp ? (
+          {selectedKyc ? (
+            <UserKycInspector
+              submission={selectedKyc}
+              submitting={submitting}
+              onClose={() => setSelectedKyc(null)}
+              onApprove={() => handleApproveKyc(selectedKyc)}
+              onReject={() => setRejectModalKyc(selectedKyc)}
+              onPreviewPhoto={(src, title) => setPreviewPhoto({ src, title })}
+            />
+          ) : selectedApp ? (
             <KycInspector
               app={selectedApp}
               submitting={submitting}
@@ -772,7 +999,7 @@ export default function EmergencyPage() {
         </InspectorPanel>
       </div>
 
-      {/* Reject Reason Modal */}
+      {/* Reject Reason Modal (Emergency) */}
       {rejectModalApp && (
         <Modal title={`Rad etish — ${rejectModalApp.workerFullName}`} onClose={() => setRejectModalApp(null)}>
           <form onSubmit={handleRejectSubmit} className="space-y-3">
@@ -788,6 +1015,32 @@ export default function EmergencyPage() {
             </div>
             <div className="modal-actions">
               <button type="button" className="btn btn-outline" onClick={() => setRejectModalApp(null)}>
+                Bekor qilish
+              </button>
+              <button type="submit" className="btn bg-danger text-white" disabled={submitting || !rejectionReason.trim()}>
+                {submitting ? 'Yuborilmoqda...' : 'Rad etish'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Reject Reason Modal (General KYC) */}
+      {rejectModalKyc && (
+        <Modal title={`KYC rad etish — ${rejectModalKyc.fullName}`} onClose={() => setRejectModalKyc(null)}>
+          <form onSubmit={handleRejectKycSubmit} className="space-y-3">
+            <div className="field">
+              <label>Rad etish sababi (foydalanuvchiga yuboriladi)</label>
+              <textarea
+                rows={4}
+                required
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="Masalan: Selfie xira yoki pasport ma'lumotlari aniq ko'rinmayapti..."
+              />
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setRejectModalKyc(null)}>
                 Bekor qilish
               </button>
               <button type="submit" className="btn bg-danger text-white" disabled={submitting || !rejectionReason.trim()}>
@@ -1172,6 +1425,215 @@ function WorkerKycInspector({ worker, submitting, onClose, onToggleKyc }) {
           >
             <ExternalLink size={14} /> Foydalanuvchilarda ochish
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SecureKycImage({ submissionId, slot, label, onOpen }) {
+  const [src, setSrc] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = null;
+    setSrc(null);
+    setFailed(false);
+
+    const token = getAccessToken();
+    fetch(`/api/admin/kyc/submissions/${submissionId}/documents/${slot}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('fetch failed');
+        return res.blob();
+      })
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [submissionId, slot]);
+
+  return (
+    <button
+      type="button"
+      disabled={!src}
+      onClick={() => src && onOpen(src)}
+      className="group relative rounded-xl overflow-hidden border border-line bg-bg p-0 cursor-pointer text-left disabled:cursor-default"
+    >
+      {src ? (
+        <img src={src} alt={label} className="w-full h-24 object-cover block" />
+      ) : (
+        <div className="w-full h-24 grid place-items-center text-[11px] text-text-secondary">
+          {failed ? 'Yuklanmadi' : 'Yuklanmoqda...'}
+        </div>
+      )}
+      <div className="px-1.5 py-1 text-[10px] font-semibold text-text-secondary truncate text-center">
+        {label}
+      </div>
+    </button>
+  );
+}
+
+function UserKycInspector({ submission, submitting, onClose, onApprove, onReject, onPreviewPhoto }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const meta = STATUS_META[submission.status] || STATUS_META.PENDING;
+
+  const docSlots = [
+    submission.hasPassportFront && { slot: 'front', label: 'Pasport / ID (Oldi)' },
+    submission.hasPassportBack && { slot: 'back', label: 'Pasport / ID (Orqasi)' },
+    submission.hasSelfie && { slot: 'selfie', label: 'Selfie (Hujjat bilan)' },
+  ].filter(Boolean);
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
+        <span className="text-[11.5px] font-bold uppercase tracking-wider text-text-secondary">
+          Shaxsni tasdiqlash (KYC)
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Yopish"
+          className="w-7 h-7 rounded-lg bg-bg border-0 text-text-secondary hover:text-text cursor-pointer grid place-items-center"
+        >
+          <X size={15} />
+        </button>
+      </div>
+
+      <div className="px-4 pb-3 flex items-center gap-3">
+        {submission.avatarUrl ? (
+          <img
+            src={submission.avatarUrl}
+            alt=""
+            className="w-13 h-13 rounded-full object-cover border border-line shrink-0"
+          />
+        ) : (
+          <span className="w-13 h-13 rounded-full bg-primary/14 text-primary font-extrabold text-[17px] grid place-items-center shrink-0">
+            {initialsOf(submission.fullName)}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="font-extrabold text-[15.5px] text-text truncate">{submission.fullName}</span>
+            {submission.accountVerified && <BadgeCheck size={16} className="text-[#2563EB] shrink-0" />}
+          </div>
+          <div className="text-[11.5px] text-text-secondary tabular-nums">
+            ID: #{submission.userId} · {submission.role === 'EMPLOYER' ? 'Ish beruvchi' : 'Ishchi'}
+          </div>
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold mt-1.5 ${meta.pill}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
+            {meta.label}
+          </span>
+        </div>
+      </div>
+
+      <div className="p-4 border-t border-line space-y-3.5 text-[12.5px]">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-text-secondary">
+              <Phone size={14} /> Telefon:
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                navigator.clipboard?.writeText(submission.phone).then(() => toast.success('Telefon nusxalandi'), () => {})
+              }
+              className="bg-transparent border-0 p-0 font-semibold text-text cursor-pointer inline-flex items-center gap-1 tabular-nums"
+            >
+              {submission.phone} <Copy size={12} className="text-text-secondary" />
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-text-secondary">
+              <User size={14} /> Hujjat:
+            </span>
+            <strong className="text-text">
+              {submission.documentType === 'PASSPORT' ? 'Pasport' : 'ID karta'}
+              {submission.documentNumber ? ` (${submission.documentNumber})` : ''}
+            </strong>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-text-secondary">
+              <MapPin size={14} /> Hudud:
+            </span>
+            <span className="text-text font-medium truncate">
+              {[submission.regionName, submission.districtName].filter(Boolean).join(', ') || '—'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-text-secondary">
+              <Clock size={14} /> Yuborilgan:
+            </span>
+            <span className="text-text tabular-nums">{formatDateTimeUz(submission.submittedAt)}</span>
+          </div>
+        </div>
+
+        <div>
+          <div className="text-[12px] font-extrabold text-text mb-2">Yuklangan hujjatlar ({docSlots.length})</div>
+          <div className="grid grid-cols-3 gap-2">
+            {docSlots.map((d) => (
+              <SecureKycImage
+                key={d.slot}
+                submissionId={submission.id}
+                slot={d.slot}
+                label={d.label}
+                onOpen={(blobUrl) => onPreviewPhoto(blobUrl, `${submission.fullName} — ${d.label}`)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {submission.rejectionReason && (
+          <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300">
+            <div className="text-[11px] font-bold mb-0.5">Rad etish sababi</div>
+            <div className="text-[12px]">{submission.rejectionReason}</div>
+          </div>
+        )}
+
+        <div className="pt-2 space-y-2 border-t border-line">
+          {submission.status !== 'APPROVED' && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onApprove}
+              className="w-full py-2.5 px-3 rounded-xl border-0 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-2 font-sans"
+            >
+              <Check size={15} /> Tasdiqlash (KYC)
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            {submission.status !== 'REJECTED' && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={onReject}
+                className="py-2 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-1.5 font-sans"
+              >
+                <XCircle size={14} /> Rad etish
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/users', { state: { search: submission.phone } })}
+              className={`py-2 px-3 rounded-xl border border-line bg-bg hover:bg-surface text-text font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-1.5 font-sans ${
+                submission.status === 'REJECTED' ? 'col-span-2' : ''
+              }`}
+            >
+              <ExternalLink size={14} /> Profil
+            </button>
+          </div>
         </div>
       </div>
     </div>

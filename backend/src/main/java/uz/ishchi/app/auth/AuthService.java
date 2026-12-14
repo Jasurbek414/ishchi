@@ -400,6 +400,8 @@ public class AuthService {
             profile.setAbout(source.getAbout());
             profile.setLatitude(source.getLatitude());
             profile.setLongitude(source.getLongitude());
+            profile.setVerified(source.isVerified());
+            profile.setVerifiedAt(source.getVerifiedAt());
             employerProfileRepository.save(profile);
         } else if (targetRole == Role.WORKER && workerProfileRepository.findByUserId(user.getId()).isEmpty()) {
             EmployerProfile source = employerProfileRepository.findByUserId(user.getId())
@@ -414,6 +416,8 @@ public class AuthService {
             profile.setAbout(source.getAbout());
             profile.setLatitude(source.getLatitude());
             profile.setLongitude(source.getLongitude());
+            profile.setVerified(source.isVerified());
+            profile.setVerifiedAt(source.getVerifiedAt());
             if (professionIds != null && !professionIds.isEmpty()) {
                 List<Profession> professions = professionRepository.findAllById(professionIds);
                 if (professions.size() != new HashSet<>(professionIds).size()) {

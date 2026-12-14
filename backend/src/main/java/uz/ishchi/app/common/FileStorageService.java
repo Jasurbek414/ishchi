@@ -60,6 +60,100 @@ public class FileStorageService {
         return storeImage(file, "contracts");
     }
 
+    /**
+     * Stores sensitive KYC images (passport/ID card & selfie) inside a dedicated private
+     * directory that is explicitly denied on the static {@code /uploads/**} handler and
+     * only readable via authenticated owner/admin endpoints.
+     */
+    public String storePrivateKycDocument(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw ApiException.badRequest("Fayl bo'sh bo'lishi mumkin emas");
+        }
+        String declaredType = file.getContentType();
+        if (declaredType == null || !ALLOWED_CONTENT_TYPES.contains(declaredType)) {
+            throw ApiException.badRequest("Faqat JPEG, PNG yoki WEBP formatdagi rasm yuklash mumkin");
+        }
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw new IllegalStateException("Faylni o'qib bo'lmadi", e);
+        }
+        String actualType = sniffImageType(bytes);
+        if (actualType == null) {
+            throw ApiException.badRequest("Fayl haqiqiy rasm emas (JPEG, PNG yoki WEBP kutilgan)");
+        }
+        byte[] stored = "image/jpeg".equals(actualType) ? downscaleIfLarge(bytes, actualType) : bytes;
+        String extension = switch (actualType) {
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            default -> ".jpg";
+        };
+        String filename = UUID.randomUUID() + extension;
+        Path dir = uploadRoot.resolve("kyc-private");
+        Path target = dir.resolve(filename);
+        try {
+            Files.createDirectories(dir);
+            Files.copy(new ByteArrayInputStream(stored), target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new IllegalStateException("KYC hujjatini saqlab bo'lmadi", e);
+        }
+        return "kyc-private/" + filename;
+    }
+
+    public record StoredPrivateFile(byte[] bytes, String contentType) {
+    }
+
+    public StoredPrivateFile loadPrivateKycDocument(String relativePath) {
+        if (relativePath == null || !relativePath.startsWith("kyc-private/")) {
+            throw ApiException.notFound("Hujjat topilmadi");
+        }
+        Path privateRoot = uploadRoot.toAbsolutePath().normalize().resolve("kyc-private").normalize();
+        Path target = uploadRoot.toAbsolutePath().normalize().resolve(relativePath).normalize();
+        if (!target.startsWith(privateRoot) || !Files.isRegularFile(target)) {
+            throw ApiException.notFound("Hujjat topilmadi");
+        }
+        try {
+            byte[] bytes = Files.readAllBytes(target);
+            String detected = sniffImageType(bytes);
+            return new StoredPrivateFile(bytes, detected != null ? detected : "application/octet-stream");
+        } catch (IOException e) {
+            throw new IllegalStateException("Hujjatni o'qib bo'lmadi", e);
+        }
+    }
+
+    public void deletePrivateFile(String relativePath) {
+        if (relativePath == null || !relativePath.startsWith("kyc-private/")) {
+            return;
+        }
+        Path privateRoot = uploadRoot.toAbsolutePath().normalize().resolve("kyc-private").normalize();
+        Path target = uploadRoot.toAbsolutePath().normalize().resolve(relativePath).normalize();
+        if (!target.startsWith(privateRoot)) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(target);
+        } catch (IOException e) {
+            log.warn("KYC faylini o'chirib bo'lmadi: {}", relativePath, e);
+        }
+    }
+
+    public void deletePrivateFileAfterCommit(String relativePath) {
+        if (relativePath == null || relativePath.isBlank()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            deletePrivateFile(relativePath);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deletePrivateFile(relativePath);
+            }
+        });
+    }
+
     public String storeChatImage(MultipartFile file) {
         return storeImage(file, "chat");
     }

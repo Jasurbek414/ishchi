@@ -11,6 +11,7 @@ import '../screens/auth/register_screen.dart';
 import '../screens/change_password_screen.dart';
 import '../screens/chat_detail_screen.dart';
 import '../screens/edit_profile_screen.dart';
+import '../screens/kyc_verification_screen.dart';
 import '../screens/employer/emergency_specialists_screen.dart';
 import '../screens/employer/employer_shell.dart';
 import '../screens/employer/job_form_screen.dart';
@@ -98,6 +99,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: '/profile/edit', builder: (context, state) => const EditProfileScreen()),
+      GoRoute(path: '/profile/kyc', builder: (context, state) => const KycVerificationScreen()),
       GoRoute(path: '/profile/wallet', builder: (context, state) => const WalletScreen()),
       GoRoute(path: '/profile/public-announcement', builder: (context, state) => const PublicAnnouncementScreen()),
       GoRoute(path: '/profile/change-password', builder: (context, state) => const ChangePasswordScreen()),

@@ -57,6 +57,12 @@ public class EmployerProfile {
     @Column(name = "rating_count", nullable = false)
     private int ratingCount = 0;
 
+    @Column(nullable = false)
+    private boolean verified = false;
+
+    @Column(name = "verified_at")
+    private Instant verifiedAt;
+
     // This annotation used to sit above ratingAverage (the doc comment above it had been
     // inserted between the annotation and its field), so Hibernate tried to write the current
     // timestamp into the numeric rating column and every insert or update of an employer profile

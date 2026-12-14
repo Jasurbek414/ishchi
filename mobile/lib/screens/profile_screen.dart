@@ -12,6 +12,7 @@ import '../models/profile.dart';
 import '../state/app_settings_provider.dart';
 import '../state/core_providers.dart';
 import '../state/auth_provider.dart';
+import '../state/kyc_providers.dart';
 import '../state/locale_provider.dart';
 import '../state/profile_provider.dart';
 import '../state/theme_provider.dart';
@@ -209,16 +210,26 @@ class ProfileScreen extends ConsumerWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    profile.fullName,
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -0.2,
-                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          profile.fullName,
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.2,
+                                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (profile.verified) ...[
+                                        const SizedBox(width: 6),
+                                        const Icon(Icons.verified_rounded, size: 18, color: Color(0xFF0B4DBB)),
+                                      ],
+                                    ],
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
@@ -461,6 +472,11 @@ class ProfileScreen extends ConsumerWidget {
                           icon: PhosphorIcons.userGear(),
                           label: context.l10n.editProfileMenu,
                           onTap: () => context.push('/profile/edit'),
+                        ),
+                        const Divider(height: 1),
+                        _KycMenuTile(
+                          verified: profile.verified,
+                          onTap: () => context.push('/profile/kyc'),
                         ),
                         if (profile.role == UserRole.worker) ...[
                           const Divider(height: 1),
@@ -795,6 +811,74 @@ class _MenuTile extends StatelessWidget {
               ),
             ),
             Icon(PhosphorIcons.caretRight(), color: color ?? cs.onSurfaceVariant, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KycMenuTile extends ConsumerWidget {
+  const _KycMenuTile({required this.verified, required this.onTap});
+
+  final bool verified;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final kyc = ref.watch(kycStatusProvider).valueOrNull;
+
+    final (String badgeText, Color badgeColor) = switch (true) {
+      _ when verified || (kyc?.isApproved ?? false) => ('Tasdiqlangan', const Color(0xFF059669)),
+      _ when kyc?.isPending ?? false => ('Tekshirilmoqda', const Color(0xFFD97706)),
+      _ when kyc?.isRejected ?? false => ('Rad etilgan', const Color(0xFFDC2626)),
+      _ => ('O‘tish', const Color(0xFF0B4DBB)),
+    };
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9.5),
+        child: Row(
+          children: [
+            Icon(
+              PhosphorIcons.identificationCard(),
+              color: (verified || (kyc?.isApproved ?? false)) ? const Color(0xFF059669) : cs.onSurface,
+              size: 19,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Shaxsni tasdiqlash (KYC)',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 1.5),
+                  Text(
+                    'Pasport / ID karta va selfie orqali tasdiqlash',
+                    style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: badgeColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                badgeText,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: badgeColor),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(PhosphorIcons.caretRight(), color: cs.onSurfaceVariant, size: 16),
           ],
         ),
       ),

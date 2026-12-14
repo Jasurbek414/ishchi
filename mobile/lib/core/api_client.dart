@@ -173,6 +173,14 @@ class ApiClient {
     return response.data is List ? response.data as List<dynamic> : <dynamic>[];
   }
 
+  Future<List<int>> getBytes(String path) async {
+    final response = await _guarded(() => _dio.get<List<int>>(
+          path,
+          options: Options(responseType: ResponseType.bytes),
+        ));
+    return response.data ?? const <int>[];
+  }
+
   Future<Map<String, dynamic>> post(String path, {Object? data, Map<String, dynamic>? headers}) async {
     final response = await _guarded(() => _dio.post(
           path,

@@ -444,7 +444,7 @@ public class ProfileService {
                 p.getAbout(), null, null, null,
                 p.getLatitude(), p.getLongitude(), null,
                 null, null, null,
-                null, p.getRatingAverage(), p.getRatingCount(), false,
+                null, p.getRatingAverage(), p.getRatingCount(), p.isVerified(),
                 hasWorkerProfile, workerProfessions
         );
     }

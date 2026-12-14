@@ -340,6 +340,9 @@ public class WalletService {
         if (!wallet.isVerificationBonusGranted() && settings.getVerificationBonusStars() > 0) {
             boolean fullyVerified = workerProfileRepository.findByUserId(user.getId())
                     .map(WorkerProfile::isVerified)
+                    .orElse(false)
+                    || employerProfileRepository.findByUserId(user.getId())
+                    .map(p -> p.isVerified())
                     .orElse(false);
             if (fullyVerified) {
                 wallet.setVerificationBonusGranted(true);

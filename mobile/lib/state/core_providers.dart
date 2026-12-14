@@ -23,6 +23,7 @@ import '../data/worker_repository.dart';
 import '../data/chat_realtime_client.dart';
 import '../data/chat_repository.dart';
 import '../data/contract_repository.dart';
+import '../data/kyc_repository.dart';
 
 /// Overridden in `main()` with an instance opened before `runApp`, so providers that restore a
 /// saved setting can read it synchronously on their first build. Reading it asynchronously made
@@ -95,3 +96,5 @@ final chatRealtimeProvider = Provider<ChatRealtimeClient>((ref) {
 final geoRepositoryProvider = Provider<GeoRepository>((ref) => GeoRepository(ref.watch(apiClientProvider)));
 
 final contractRepositoryProvider = Provider<ContractRepository>((ref) => ContractRepository(ref.watch(apiClientProvider)));
+
+final kycRepositoryProvider = Provider<KycRepository>((ref) => KycRepository(ref.watch(apiClientProvider)));

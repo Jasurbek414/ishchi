@@ -25,6 +25,8 @@ import uz.ishchi.app.job.JobApplicationRepository;
 import uz.ishchi.app.common.FileStorageService;
 import uz.ishchi.app.job.JobImageRepository;
 import uz.ishchi.app.job.JobRepository;
+import uz.ishchi.app.kyc.KycVerificationRepository;
+import uz.ishchi.app.profile.EmployerProfile;
 import uz.ishchi.app.profile.EmployerProfileRepository;
 import uz.ishchi.app.profile.WorkerProfile;
 import uz.ishchi.app.profile.WorkerProfileRepository;
@@ -77,6 +79,7 @@ public class AdminService {
     private final EmergencyApplicationRepository emergencyApplicationRepository;
     private final OperatorTicketRepository operatorTicketRepository;
     private final JobApplicationRepository jobApplicationRepository;
+    private final KycVerificationRepository kycVerificationRepository;
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Tashkent");
     private static final String[] UZ_MONTHS = {
@@ -132,7 +135,7 @@ public class AdminService {
             employerProfileRepository.findByUserIdIn(employerIds).forEach(p -> summaries.put(p.getUser().getId(),
                     new RowSummary(p.getFirstName() + " " + p.getLastName(), p.getRegion().getName(),
                             p.getDistrict().getName(), p.getAvatarUrl(),
-                            false, p.getRatingAverage(), p.getRatingCount())));
+                            p.isVerified(), p.getRatingAverage(), p.getRatingCount())));
         }
         return summaries;
     }
@@ -192,6 +195,12 @@ public class AdminService {
         List<String> files = new ArrayList<>(jobImageRepository.findUrlsByEmployerUserId(userId));
         workerProfileRepository.findAvatarUrlByUserId(userId).ifPresent(files::add);
         employerProfileRepository.findAvatarUrlByUserId(userId).ifPresent(files::add);
+        List<String> kycFiles = new ArrayList<>();
+        kycVerificationRepository.findByUserId(userId).ifPresent(k -> {
+            if (k.getPassportFrontPath() != null) kycFiles.add(k.getPassportFrontPath());
+            if (k.getPassportBackPath() != null) kycFiles.add(k.getPassportBackPath());
+            if (k.getSelfiePath() != null) kycFiles.add(k.getSelfiePath());
+        });
         var balance = walletAccountRepository.findBalanceByUserId(userId).orElse(null);
 
         try {
@@ -220,6 +229,7 @@ public class AdminService {
         // deleteAfterCommit only touches disk once the transaction has committed: if it rolls
         // back, the account still exists and must keep its pictures.
         files.forEach(fileStorageService::deleteAfterCommit);
+        kycFiles.forEach(fileStorageService::deletePrivateFileAfterCommit);
     }
 
     @Transactional(readOnly = true)
@@ -388,10 +398,20 @@ public class AdminService {
     public AdminUserResponse setWorkerVerified(Long userId, boolean verified) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
-        WorkerProfile profile = workerProfileRepository.findByUserId(userId)
-                .orElseThrow(() -> ApiException.notFound("Ishchi profili topilmadi"));
-        profile.setVerified(verified);
-        profile.setVerifiedAt(verified ? Instant.now() : null);
+        WorkerProfile workerProfile = workerProfileRepository.findByUserId(userId).orElse(null);
+        EmployerProfile employerProfile = employerProfileRepository.findByUserId(userId).orElse(null);
+        if (workerProfile == null && employerProfile == null) {
+            throw ApiException.notFound("Foydalanuvchi profili topilmadi");
+        }
+        Instant verifiedAt = verified ? Instant.now() : null;
+        if (workerProfile != null) {
+            workerProfile.setVerified(verified);
+            workerProfile.setVerifiedAt(verifiedAt);
+        }
+        if (employerProfile != null) {
+            employerProfile.setVerified(verified);
+            employerProfile.setVerifiedAt(verifiedAt);
+        }
         if (verified) {
             walletService.awardVerificationBonus(user);
         }

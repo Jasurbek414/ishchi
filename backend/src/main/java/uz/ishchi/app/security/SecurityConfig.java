@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .referrerPolicy(ref -> ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN))
                         .frameOptions(frame -> frame.disable()))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/uploads/kyc-private/**", "/uploads/.kyc-private/**").denyAll()
                         .requestMatchers(
                                 "/api/auth/**",
                                 "/api/tma/**",
