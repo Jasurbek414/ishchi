@@ -20,7 +20,7 @@ public record KycSubmissionResponse(
         Instant submittedAt,
         Instant reviewedAt,
         boolean verified,
-        int verificationBonusStars,
+        long verificationBonusStars,
         boolean starsEnabled
 ) {
 }
