@@ -18,6 +18,7 @@ import uz.ishchi.app.emergency.EmergencyApplicationStatus;
 import uz.ishchi.app.job.JobApplicationRepository;
 import uz.ishchi.app.job.JobImageRepository;
 import uz.ishchi.app.job.JobRepository;
+import uz.ishchi.app.kyc.KycVerificationRepository;
 import uz.ishchi.app.profile.EmployerProfileRepository;
 import uz.ishchi.app.profile.ProfileService;
 import uz.ishchi.app.profile.WorkerProfileRepository;
@@ -71,6 +72,7 @@ class AdminStatsTest {
     @Mock private EmergencyApplicationRepository emergencyApplicationRepository;
     @Mock private OperatorTicketRepository operatorTicketRepository;
     @Mock private JobApplicationRepository jobApplicationRepository;
+    @Mock private KycVerificationRepository kycVerificationRepository;
 
     private AdminService createService() {
         return new AdminService(
@@ -79,7 +81,7 @@ class AdminStatsTest {
                 jobImageRepository, reportRepository, fileStorageService, otpCodeRepository,
                 telegramAwaitingFeedbackRepository, telegramJobDraftRepository,
                 refreshTokenRepository, emergencyApplicationRepository, operatorTicketRepository,
-                jobApplicationRepository
+                jobApplicationRepository, kycVerificationRepository
         );
     }
 
