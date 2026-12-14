@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../core/api_exception.dart';
@@ -45,7 +44,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   bool _hasDriverLicense = false;
   bool _initialized = false;
   bool _saving = false;
-  bool _uploadingAvatar = false;
   bool _savingExperience = false;
   String? _error;
 
@@ -69,21 +67,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       _location = LatLng(profile.latitude!, profile.longitude!);
     }
     _initialized = true;
-  }
-
-
-  Future<void> _pickAvatar() async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1024);
-    if (file == null) return;
-    setState(() => _uploadingAvatar = true);
-    try {
-      await ref.read(profileProvider.notifier).uploadAvatar(file.path);
-    } on ApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-    } finally {
-      if (mounted) setState(() => _uploadingAvatar = false);
-    }
   }
 
   Future<void> _save() async {
@@ -246,9 +229,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       child: CircleAvatar(
                         radius: 16,
                         backgroundColor: cs.primary,
-                        child: _uploadingAvatar
-                            ? const SizedBox(height: 14, width: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Icon(Icons.camera_alt, size: 16, color: Colors.white),
+                        child: const Icon(Icons.camera_alt, size: 16, color: Colors.white),
                       ),
                     ),
                   ),

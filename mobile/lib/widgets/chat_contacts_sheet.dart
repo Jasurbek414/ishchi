@@ -52,6 +52,7 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
   int _searchSeq = 0;
 
   // Tab 1 state (Phone Contacts)
+  bool _disclosureAccepted = false;
   bool _contactsLoading = false;
   bool _contactsLoadedOnce = false;
   bool _permissionDenied = false;
@@ -62,21 +63,29 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
   @override
   void initState() {
     super.initState();
+    _disclosureAccepted = ref.read(sharedPreferencesProvider).getBool('contacts_disclosure_accepted') ?? false;
     _tabController = TabController(
       length: 2,
       vsync: this,
       initialIndex: widget.initialTab.clamp(0, 1),
     );
     _tabController.addListener(() {
-      if (_tabController.index == 1 && !_contactsLoadedOnce && !_contactsLoading) {
+      if (_tabController.index == 1 && _disclosureAccepted && !_contactsLoadedOnce && !_contactsLoading) {
         _loadPhoneContacts();
       }
       if (mounted) setState(() {});
     });
     _loadSearch('');
-    if (_tabController.index == 1) {
+    if (_tabController.index == 1 && _disclosureAccepted) {
       _loadPhoneContacts();
     }
+  }
+
+  Future<void> _acceptDisclosureAndLoad() async {
+    await ref.read(sharedPreferencesProvider).setBool('contacts_disclosure_accepted', true);
+    if (!mounted) return;
+    setState(() => _disclosureAccepted = true);
+    await _loadPhoneContacts();
   }
 
   @override
@@ -375,6 +384,60 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
   }
 
   Widget _buildPhoneContactsTab(bool isDark, ScrollController scrollCtrl) {
+    if (!_disclosureAccepted) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0B4DBB).withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(PhosphorIconsRegular.addressBook, size: 30, color: Color(0xFF0B4DBB)),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Kontaktlardan foydalanish roziligi',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                "Ishchi ilovasi telefon kontaktlaringizdagi raqamlarni server bilan vaqtincha solishtirib, ilovada ro'yxatdan o'tgan tanishlaringizni topish va suhbat boshlash uchun foydalanadi. Kontaktlaringiz uchinchi shaxslarga uzatilmaydi.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: isDark ? Colors.white70 : const Color(0xFF475569),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => _tabController.animateTo(0),
+                    child: const Text('Bekor qilish'),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0B4DBB)),
+                    onPressed: _acceptDisclosureAndLoad,
+                    child: const Text('Roziman, davom etish'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (_contactsLoading) {
       return const Center(
         child: Column(

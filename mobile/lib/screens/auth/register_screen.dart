@@ -462,7 +462,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                           focusNode: _firstNameFocus,
                                           textCapitalization: TextCapitalization.words,
                                           style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                                          decoration: _innerInputDecoration(hintText: 'Jasurbek'),
+                                          decoration: _innerInputDecoration(hintText: 'Ismingiz'),
                                           validator: (v) =>
                                               (v == null || v.trim().isEmpty) ? context.l10n.requiredFieldError : null,
                                         ),
@@ -479,7 +479,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                           focusNode: _lastNameFocus,
                                           textCapitalization: TextCapitalization.words,
                                           style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                                          decoration: _innerInputDecoration(hintText: 'Muminov'),
+                                          decoration: _innerInputDecoration(hintText: 'Familiyangiz'),
                                           validator: (v) =>
                                               (v == null || v.trim().isEmpty) ? context.l10n.requiredFieldError : null,
                                         ),

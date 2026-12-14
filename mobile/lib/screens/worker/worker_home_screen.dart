@@ -12,7 +12,6 @@ import '../../l10n/l10n_x.dart';
 import '../../models/enums.dart';
 import '../../models/job.dart';
 import '../../state/app_settings_provider.dart';
-import '../../state/application_providers.dart';
 import '../../state/job_providers.dart';
 import '../../state/profile_provider.dart';
 import '../../state/promo_banner_providers.dart';
