@@ -15,6 +15,7 @@ class PasswordField extends StatefulWidget {
     this.autofillHints,
     this.prefixIcon,
     this.decoration,
+    this.onChanged,
   });
 
   final TextEditingController controller;
@@ -25,6 +26,7 @@ class PasswordField extends StatefulWidget {
   final Iterable<String>? autofillHints;
   final Widget? prefixIcon;
   final InputDecoration? decoration;
+  final ValueChanged<String>? onChanged;
 
   @override
   State<PasswordField> createState() => _PasswordFieldState();
@@ -51,6 +53,7 @@ class _PasswordFieldState extends State<PasswordField> {
       validator: widget.validator,
       textInputAction: widget.textInputAction,
       onFieldSubmitted: widget.onFieldSubmitted,
+      onChanged: widget.onChanged,
       autofillHints: widget.autofillHints,
       decoration: effectiveDecoration,
     );

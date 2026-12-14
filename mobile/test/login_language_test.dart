@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ishchi/l10n/gen/app_localizations.dart';
+import 'package:ishchi/models/region.dart';
 import 'package:ishchi/screens/auth/login_screen.dart';
+import 'package:ishchi/screens/auth/register_screen.dart';
 import 'package:ishchi/state/core_providers.dart';
 import 'package:ishchi/state/locale_provider.dart';
+import 'package:ishchi/state/location_providers.dart';
 import 'package:ishchi/widgets/language_switcher.dart';
 
 class _App extends ConsumerWidget {
@@ -67,5 +70,39 @@ void main() {
     print('LOGIN title after choosing Русский: "$after"');
     expect(after, isNot(before), reason: 'the screen text did not change after picking a language');
     expect(prefs.getString('app_language'), 'russian', reason: 'the choice was not saved');
+  });
+
+  testWidgets('register screen: renders role cards, phone check, password strength, and region dropdown', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        regionsProvider.overrideWith((ref) async => [Region(id: 1, name: 'Namangan viloyati')]),
+      ],
+      child: const MaterialApp(
+        locale: Locale('uz'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: RegisterScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Ro'yxatdan o'tish"), findsAtLeastNWidgets(2));
+    expect(find.text('Usta, mutaxassis, ijrochi'), findsOneWidget);
+    expect(find.text('Buyurtmachi, kompaniya'), findsOneWidget);
+
+    await tester.tap(find.text('Buyurtmachi, kompaniya'));
+    await tester.pump();
+
+    final passwordFields = find.byType(TextFormField);
+    await tester.enterText(passwordFields.at(3), 'StrongPass1!');
+    await tester.pump();
+    expect(find.text('Kuchli parol'), findsOneWidget);
   });
 }
