@@ -321,3 +321,21 @@ export function formatRelativeUz(iso) {
   if (days < 30) return `${days} kun oldin`;
   return formatShortDateUz(iso);
 }
+
+export function GrowthDelta({ pct, suffix }) {
+  if (pct == null) return null;
+  const n = Number(pct);
+  const cls =
+    n > 0
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : n < 0
+        ? 'text-rose-600 dark:text-rose-400'
+        : 'text-text-secondary';
+  const text = n > 0 ? `+${n}%` : `${n}%`;
+  return (
+    <span className={cls}>
+      {text}
+      {suffix ? ` ${suffix}` : ''}
+    </span>
+  );
+}

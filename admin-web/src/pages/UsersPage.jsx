@@ -35,6 +35,7 @@ import {
   DataPagination,
   formatDateTimeUz,
   formatShortDateUz,
+  GrowthDelta,
   InspectorPanel,
   KpiCard,
   PageHeader,
@@ -419,11 +420,7 @@ export default function UsersPage() {
             setPage(0);
           }}
           sub={
-            stats && (
-              <span className="text-emerald-600 dark:text-emerald-400">
-                +{stats.usersGrowthPct}% · bugun +{stats.newUsersToday}
-              </span>
-            )
+            stats && <GrowthDelta pct={stats.usersGrowthPct} suffix={`· bugun +${stats.newUsersToday}`} />
           }
         />
         <KpiCard
@@ -437,11 +434,7 @@ export default function UsersPage() {
             setPage(0);
           }}
           sub={
-            stats && (
-              <span className="text-emerald-600 dark:text-emerald-400">
-                +{stats.workersGrowthPct}% · faol {fmt(stats.activeWorkers)}
-              </span>
-            )
+            stats && <GrowthDelta pct={stats.workersGrowthPct} suffix={`· faol ${fmt(stats.activeWorkers)}`} />
           }
         />
         <KpiCard

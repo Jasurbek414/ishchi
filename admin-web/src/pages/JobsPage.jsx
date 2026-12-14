@@ -31,6 +31,7 @@ import {
   DataPagination,
   formatDateTimeUz,
   formatShortDateUz,
+  GrowthDelta,
   InspectorPanel,
   KpiCard,
   LightboxModal,
@@ -286,7 +287,7 @@ export default function JobsPage() {
             setStatus('');
             setPage(0);
           }}
-          sub={stats && <span className="text-emerald-600">+{stats.jobsGrowthPct}%</span>}
+          sub={stats && <GrowthDelta pct={stats.jobsGrowthPct} />}
         />
         <KpiCard
           compact

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Award,
+  BadgeCheck,
   Check,
   CheckCircle2,
   Clock,
@@ -12,11 +13,13 @@ import {
   HardHat,
   LayoutGrid,
   List,
+  MapPin,
   Phone,
   RefreshCw,
   Search,
   Send,
   ShieldCheck,
+  Star,
   User,
   Wrench,
   X,
@@ -30,6 +33,7 @@ import {
   DataPagination,
   formatDateTimeUz,
   formatShortDateUz,
+  GrowthDelta,
   InspectorPanel,
   KpiCard,
   LightboxModal,
@@ -69,8 +73,9 @@ export default function EmergencyPage() {
   const [stats, setStats] = useState({ pendingCount: 0, approvedCount: 0, rejectedCount: 0, totalSpecialists: 0 });
   const [globalStats, setGlobalStats] = useState(null);
   const [applications, setApplications] = useState([]);
+  const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | APPROVED | PENDING | REJECTED
+  const [statusFilter, setStatusFilter] = useState('WORKERS'); // WORKERS | ALL | PENDING | APPROVED | REJECTED
   const [categoryFilter, setCategoryFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('list'); // list | grid
@@ -80,6 +85,7 @@ export default function EmergencyPage() {
   const [totalElements, setTotalElements] = useState(0);
 
   const [selectedApp, setSelectedApp] = useState(null);
+  const [selectedWorker, setSelectedWorker] = useState(null);
   const [rejectModalApp, setRejectModalApp] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -98,40 +104,80 @@ export default function EmergencyPage() {
     }
   }, []);
 
-  const fetchApplications = useCallback(async () => {
+  const fetchList = useCallback(async () => {
     setLoading(true);
     try {
-      const query = { page, size: pageSize };
-      if (statusFilter !== 'ALL') query.status = statusFilter;
-      const data = await api.get('/api/admin/emergency/applications', query);
-      const list = data?.content || [];
-      setApplications(list);
-      setTotalPages(data?.totalPages || 1);
-      setTotalElements(data?.totalElements ?? list.length);
-      setSelectedApp((cur) => {
-        if (cur) {
-          const updated = list.find((a) => a.id === cur.id);
-          if (updated) return updated;
-        }
-        if (typeof window !== 'undefined' && window.innerWidth >= 1280 && !cur) {
-          return list[0] || null;
-        }
-        return cur;
-      });
+      if (statusFilter === 'WORKERS') {
+        const data = await api.get('/api/admin/users', {
+          role: 'WORKER',
+          search: searchQuery.trim() || undefined,
+          page,
+          size: pageSize,
+          sort: 'id,desc',
+        });
+        const list = data?.content || [];
+        setWorkers(list);
+        setTotalPages(data?.totalPages || 1);
+        setTotalElements(data?.totalElements ?? list.length);
+        setSelectedApp(null);
+        setSelectedWorker((cur) => {
+          if (cur) {
+            const refreshed = list.find((w) => w.id === cur.id);
+            if (refreshed) return refreshed;
+          }
+          if (typeof window !== 'undefined' && window.innerWidth >= 1280 && !cur) {
+            return list[0] || null;
+          }
+          return cur;
+        });
+      } else {
+        const query = { page, size: pageSize };
+        if (statusFilter !== 'ALL') query.status = statusFilter;
+        const data = await api.get('/api/admin/emergency/applications', query);
+        const list = data?.content || [];
+        setApplications(list);
+        setTotalPages(data?.totalPages || 1);
+        setTotalElements(data?.totalElements ?? list.length);
+        setSelectedWorker(null);
+        setSelectedApp((cur) => {
+          if (cur) {
+            const updated = list.find((a) => a.id === cur.id);
+            if (updated) return updated;
+          }
+          if (typeof window !== 'undefined' && window.innerWidth >= 1280 && !cur) {
+            return list[0] || null;
+          }
+          return cur;
+        });
+      }
     } catch {
-      toast.error('Arizalarni yuklashda xatolik yuz berdi');
+      toast.error("Ma'lumotlarni yuklashda xatolik yuz berdi");
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, page, pageSize, toast]);
+  }, [statusFilter, searchQuery, page, pageSize, toast]);
 
   useEffect(() => {
     fetchStats();
   }, [fetchStats]);
 
   useEffect(() => {
-    fetchApplications();
-  }, [fetchApplications]);
+    fetchList();
+  }, [fetchList]);
+
+  async function toggleWorkerKyc(worker) {
+    setSubmitting(true);
+    try {
+      await api.patch(`/api/admin/users/${worker.id}/verified?verified=${!worker.workerVerified}`);
+      toast.success(worker.workerVerified ? 'KYC tasdiq bekor qilindi' : 'Usta KYC tasdiqlandi');
+      fetchStats();
+      fetchList();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Xatolik yuz berdi');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   const categories = useMemo(
     () => [...new Set(applications.map((a) => a.category).filter(Boolean))].sort(),
@@ -160,7 +206,7 @@ export default function EmergencyPage() {
       await api.post(`/api/admin/emergency/applications/${app.id}/approve`, {});
       toast.success(`${app.workerFullName} tasdiqlandi`);
       fetchStats();
-      fetchApplications();
+      fetchList();
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Tasdiqlashda xatolik');
     } finally {
@@ -180,7 +226,7 @@ export default function EmergencyPage() {
       setRejectModalApp(null);
       setRejectionReason('');
       fetchStats();
-      fetchApplications();
+      fetchList();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Rad etishda xatolik');
     } finally {
@@ -195,13 +241,32 @@ export default function EmergencyPage() {
       await api.post(`/api/admin/emergency/workers/${app.workerId}/toggle?emergency=${next}`);
       toast.success(next ? '24/7 tezkor maqomi yoqildi' : "24/7 maqomi o'chirildi");
       fetchStats();
-      fetchApplications();
+      fetchList();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Xatolik yuz berdi');
     }
   }
 
   function handleExport() {
+    if (statusFilter === 'WORKERS') {
+      if (!workers.length) return toast.error("Eksport qilish uchun ma'lumot yo'q");
+      exportCsv(
+        'ishchi-ustalar.csv',
+        ['ID', 'Ism-familiya', 'Telefon', 'Hudud', 'KYC', 'Reyting', 'Holat', 'Sana'],
+        workers.map((w) => [
+          w.id,
+          w.fullName || '',
+          w.phone,
+          w.regionName || '',
+          w.workerVerified ? 'Tasdiqlangan' : 'Kutilmoqda',
+          w.ratingAverage ? w.ratingAverage.toFixed(1) : '—',
+          w.active ? 'Faol' : 'Bloklangan',
+          formatShortDateUz(w.createdAt),
+        ])
+      );
+      toast.success('Ustalar CSV yuklandi');
+      return;
+    }
     if (!filteredApps.length) return toast.error("Eksport qilish uchun ma'lumot yo'q");
     exportCsv(
       'ishchi-ustalar-kyc.csv',
@@ -221,10 +286,10 @@ export default function EmergencyPage() {
   }
 
   const allTotal = (stats.approvedCount || 0) + (stats.pendingCount || 0) + (stats.rejectedCount || 0);
-  const approvedPct = allTotal > 0 ? ((stats.approvedCount / allTotal) * 100).toFixed(1) : '0.0';
-  const pendingPct = allTotal > 0 ? ((stats.pendingCount / allTotal) * 100).toFixed(1) : '0.0';
-  const rejectedPct = allTotal > 0 ? ((stats.rejectedCount / allTotal) * 100).toFixed(1) : '0.0';
-  const hasFilters = statusFilter !== 'ALL' || categoryFilter || searchQuery;
+  const kycVerifiedWorkers = Math.max(0, (globalStats?.totalWorkers || 0) - (globalStats?.unverifiedWorkers || 0));
+  const kycVerifiedPct =
+    globalStats?.totalWorkers > 0 ? ((kycVerifiedWorkers / globalStats.totalWorkers) * 100).toFixed(1) : '0.0';
+  const hasFilters = statusFilter !== 'WORKERS' || categoryFilter || searchQuery;
 
   return (
     <div className="space-y-4">
@@ -251,7 +316,7 @@ export default function EmergencyPage() {
               type="button"
               onClick={() => {
                 fetchStats();
-                fetchApplications();
+                fetchList();
               }}
               className="btn btn-primary inline-flex items-center gap-1.5"
             >
@@ -261,32 +326,26 @@ export default function EmergencyPage() {
         }
       />
 
-      {/* 4 Pastel KPI Cards */}
+      {/* 4 Pastel KPI Cards backed by live DB totals */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard
           icon={HardHat}
           tone="blue"
           label="Jami ustalar"
-          value={globalStats ? fmt(globalStats.totalWorkers) : fmt(stats.totalSpecialists)}
-          sub={
-            globalStats && (
-              <span className="text-emerald-600 dark:text-emerald-400">
-                +{globalStats.workersGrowthPct}% o&apos;sish
-              </span>
-            )
-          }
-          active={statusFilter === 'ALL'}
+          value={globalStats ? fmt(globalStats.totalWorkers) : '—'}
+          sub={globalStats && <GrowthDelta pct={globalStats.workersGrowthPct} suffix="o'sish" />}
+          active={statusFilter === 'WORKERS'}
           onClick={() => {
-            setStatusFilter('ALL');
+            setStatusFilter('WORKERS');
             setPage(0);
           }}
         />
         <KpiCard
-          icon={CheckCircle2}
+          icon={ShieldCheck}
           tone="emerald"
-          label="Tasdiqlangan"
-          value={fmt(stats.approvedCount)}
-          sub={<span className="text-emerald-600 dark:text-emerald-400">({approvedPct}%) · 24/7: {stats.totalSpecialists}</span>}
+          label="KYC tasdiqlangan"
+          value={globalStats ? fmt(kycVerifiedWorkers) : '—'}
+          sub={<span className="text-text-secondary">({kycVerifiedPct}%) · 24/7: {stats.totalSpecialists}</span>}
           active={statusFilter === 'APPROVED'}
           onClick={() => {
             setStatusFilter('APPROVED');
@@ -296,9 +355,9 @@ export default function EmergencyPage() {
         <KpiCard
           icon={Clock}
           tone="amber"
-          label="Tekshirilmoqda"
+          label="Shartnoma (Kutilmoqda)"
           value={fmt(stats.pendingCount)}
-          sub={<span className="text-amber-600">({pendingPct}%) navbatda</span>}
+          sub={<span className="text-amber-600">Tekshiruv navbati</span>}
           active={statusFilter === 'PENDING'}
           onClick={() => {
             setStatusFilter('PENDING');
@@ -308,9 +367,9 @@ export default function EmergencyPage() {
         <KpiCard
           icon={XCircle}
           tone="rose"
-          label="Rad etilgan"
+          label="Rad etilgan arizalar"
           value={fmt(stats.rejectedCount)}
-          sub={<span className="text-rose-600">({rejectedPct}%)</span>}
+          sub={<span className="text-text-secondary">Jami ariza: {allTotal}</span>}
           active={statusFilter === 'REJECTED'}
           onClick={() => {
             setStatusFilter('REJECTED');
@@ -330,9 +389,10 @@ export default function EmergencyPage() {
                 setPage(0);
               }}
               tabs={[
-                { value: 'ALL', label: 'Barchasi', count: allTotal },
-                { value: 'APPROVED', label: 'Tasdiqlangan', count: stats.approvedCount },
+                { value: 'WORKERS', label: 'Barcha ustalar', count: globalStats?.totalWorkers },
+                { value: 'ALL', label: 'Shartnoma arizalari', count: allTotal },
                 { value: 'PENDING', label: 'Tekshirilmoqda', count: stats.pendingCount },
+                { value: 'APPROVED', label: 'Tasdiqlangan', count: stats.approvedCount },
                 { value: 'REJECTED', label: 'Rad etilgan', count: stats.rejectedCount },
               ]}
             />
@@ -352,24 +412,26 @@ export default function EmergencyPage() {
                 />
               </div>
 
-              <select
-                className="select !py-1.5 text-[12.5px] max-w-full"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-              >
-                <option value="">Kasb (barchasi)</option>
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              {statusFilter !== 'WORKERS' && (
+                <select
+                  className="select !py-1.5 text-[12.5px] max-w-full"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  <option value="">Kasb (barchasi)</option>
+                  {categories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              )}
 
               {hasFilters && (
                 <button
                   type="button"
                   onClick={() => {
-                    setStatusFilter('ALL');
+                    setStatusFilter('WORKERS');
                     setCategoryFilter('');
                     setSearchQuery('');
                     setPage(0);
@@ -380,31 +442,152 @@ export default function EmergencyPage() {
                 </button>
               )}
 
-              <div className="flex items-center border border-line rounded-lg overflow-hidden ml-auto">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  aria-label="Jadval ko'rinishi"
-                  className={`p-1.5 border-0 cursor-pointer ${
-                    viewMode === 'list' ? 'bg-[#2563EB] text-white' : 'bg-surface text-text-secondary'
-                  }`}
-                >
-                  <List size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  aria-label="Karta ko'rinishi"
-                  className={`p-1.5 border-0 cursor-pointer ${
-                    viewMode === 'grid' ? 'bg-[#2563EB] text-white' : 'bg-surface text-text-secondary'
-                  }`}
-                >
-                  <LayoutGrid size={15} />
-                </button>
-              </div>
+              {statusFilter !== 'WORKERS' && (
+                <div className="flex items-center border border-line rounded-lg overflow-hidden ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    aria-label="Jadval ko'rinishi"
+                    className={`p-1.5 border-0 cursor-pointer ${
+                      viewMode === 'list' ? 'bg-[#2563EB] text-white' : 'bg-surface text-text-secondary'
+                    }`}
+                  >
+                    <List size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    aria-label="Karta ko'rinishi"
+                    className={`p-1.5 border-0 cursor-pointer ${
+                      viewMode === 'grid' ? 'bg-[#2563EB] text-white' : 'bg-surface text-text-secondary'
+                    }`}
+                  >
+                    <LayoutGrid size={15} />
+                  </button>
+                </div>
+              )}
             </div>
 
-            {viewMode === 'list' ? (
+            {statusFilter === 'WORKERS' ? (
+              <>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full border-collapse text-[13px]">
+                    <thead>
+                      <tr className="bg-bg/50 border-b border-line">
+                        <th className="py-2.5 px-3 text-left text-[11px] font-bold text-text-secondary">Usta</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Hudud</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Telefon</th>
+                        <th className="py-2.5 px-2 text-center text-[11px] font-bold text-text-secondary">Reyting</th>
+                        <th className="py-2.5 px-2 text-center text-[11px] font-bold text-text-secondary">KYC</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Holat</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Sana</th>
+                      </tr>
+                    </thead>
+                    <tbody className={loading ? 'opacity-60' : ''}>
+                      {workers.map((w) => {
+                        const isSelected = selectedWorker?.id === w.id;
+                        return (
+                          <tr
+                            key={w.id}
+                            onClick={() => setSelectedWorker(w)}
+                            className={`border-b border-line last:border-b-0 cursor-pointer transition-colors hover:bg-primary/[0.04] ${
+                              isSelected ? 'bg-primary/[0.07]' : ''
+                            }`}
+                          >
+                            <td className="py-2.5 px-3">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {w.avatarUrl ? (
+                                  <img
+                                    src={w.avatarUrl}
+                                    alt=""
+                                    className="w-9 h-9 rounded-full object-cover border border-line shrink-0"
+                                  />
+                                ) : (
+                                  <span className="w-9 h-9 rounded-full bg-primary/14 text-primary font-extrabold text-[12px] grid place-items-center shrink-0">
+                                    {initialsOf(w.fullName)}
+                                  </span>
+                                )}
+                                <div className="min-w-0">
+                                  <div className="font-bold text-text truncate max-w-[165px]">
+                                    {w.fullName || 'Ism kiritilmagan'}
+                                  </div>
+                                  <div className="text-[11px] text-text-secondary tabular-nums">ID: #{w.id}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-text-secondary max-w-[130px] truncate">
+                              {w.regionName || '—'}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-text tabular-nums whitespace-nowrap">{w.phone}</td>
+                            <td className="py-2.5 px-2 text-center font-semibold text-text tabular-nums">
+                              {w.ratingCount > 0 ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <Star size={12} className="text-amber-500" fill="currentColor" />
+                                  {w.ratingAverage?.toFixed(1)}
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2 text-center">
+                              {w.workerVerified ? (
+                                <span title="KYC tasdiqlangan" className="inline-flex text-emerald-600">
+                                  <CheckCircle2 size={17} />
+                                </span>
+                              ) : (
+                                <span title="KYC tasdiqlanmagan" className="inline-flex text-amber-500">
+                                  <Clock size={17} />
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2.5">
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                  w.active ? 'bg-emerald-500/12 text-emerald-600' : 'bg-rose-500/12 text-rose-600'
+                                }`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${w.active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                                {w.active ? 'Faol' : 'Bloklangan'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-text-secondary whitespace-nowrap tabular-nums">
+                              {formatShortDateUz(w.createdAt)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="md:hidden divide-y divide-line">
+                  {workers.map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setSelectedWorker(w)}
+                      className="w-full p-3.5 bg-transparent border-0 text-left flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[13.5px] text-text truncate">{w.fullName || w.phone}</div>
+                        <div className="text-[12px] text-text-secondary truncate">
+                          {w.regionName || 'Hudud yo‘q'} · {w.phone}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                          w.workerVerified ? 'bg-emerald-500/12 text-emerald-600' : 'bg-amber-500/12 text-amber-600'
+                        }`}
+                      >
+                        {w.workerVerified ? 'KYC ✓' : 'Kutilmoqda'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {workers.length === 0 && !loading && <div className="empty-state">Ustalar topilmadi</div>}
+              </>
+            ) : viewMode === 'list' ? (
               <>
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full border-collapse text-[13px]">
@@ -541,7 +724,7 @@ export default function EmergencyPage() {
               </div>
             )}
 
-            {filteredApps.length === 0 && !loading && (
+            {statusFilter !== 'WORKERS' && filteredApps.length === 0 && !loading && (
               <div className="empty-state">Arizalar topilmadi</div>
             )}
 
@@ -561,11 +744,14 @@ export default function EmergencyPage() {
 
         {/* Right Split KYC Inspector */}
         <InspectorPanel
-          open={Boolean(selectedApp)}
-          onClose={() => setSelectedApp(null)}
-          title={selectedApp?.workerFullName}
+          open={Boolean(selectedApp || selectedWorker)}
+          onClose={() => {
+            setSelectedApp(null);
+            setSelectedWorker(null);
+          }}
+          title={selectedApp?.workerFullName || selectedWorker?.fullName || selectedWorker?.phone}
         >
-          {selectedApp && (
+          {selectedApp ? (
             <KycInspector
               app={selectedApp}
               submitting={submitting}
@@ -575,7 +761,14 @@ export default function EmergencyPage() {
               onToggleEmergency={() => handleToggleEmergency(selectedApp)}
               onPreviewPhoto={(src, title) => setPreviewPhoto({ src, title })}
             />
-          )}
+          ) : selectedWorker ? (
+            <WorkerKycInspector
+              worker={selectedWorker}
+              submitting={submitting}
+              onClose={() => setSelectedWorker(null)}
+              onToggleKyc={() => toggleWorkerKyc(selectedWorker)}
+            />
+          ) : null}
         </InspectorPanel>
       </div>
 
@@ -872,6 +1065,113 @@ function KycInspector({
               <Award size={14} /> Profilni ko&apos;rish
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WorkerKycInspector({ worker, submitting, onClose, onToggleKyc }) {
+  const navigate = useNavigate();
+  const [profile, setProfile] = useState(null);
+
+  useEffect(() => {
+    setProfile(null);
+    api.get(`/api/admin/users/${worker.id}/profile`).then(setProfile).catch(() => {});
+  }, [worker.id]);
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
+        <span className="text-[11.5px] font-bold uppercase tracking-wider text-text-secondary">Usta KYC profili</span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Yopish"
+          className="w-7 h-7 rounded-lg bg-bg border-0 text-text-secondary hover:text-text cursor-pointer grid place-items-center"
+        >
+          <X size={15} />
+        </button>
+      </div>
+
+      <div className="px-4 pb-3 flex items-center gap-3">
+        {worker.avatarUrl ? (
+          <img src={worker.avatarUrl} alt="" className="w-13 h-13 rounded-full object-cover border border-line shrink-0" />
+        ) : (
+          <span className="w-13 h-13 rounded-full bg-primary/14 text-primary font-extrabold text-[17px] grid place-items-center shrink-0">
+            {initialsOf(worker.fullName || worker.phone)}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="font-extrabold text-[15.5px] text-text truncate">{worker.fullName || worker.phone}</span>
+            {worker.workerVerified && <BadgeCheck size={16} className="text-[#2563EB] shrink-0" />}
+          </div>
+          <div className="text-[11.5px] text-text-secondary tabular-nums">ID: #{worker.id}</div>
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold mt-1.5 ${
+              worker.workerVerified ? 'bg-emerald-500/12 text-emerald-600' : 'bg-amber-500/12 text-amber-600'
+            }`}
+          >
+            {worker.workerVerified ? 'KYC tasdiqlangan' : 'KYC tasdiqlanmagan'}
+          </span>
+        </div>
+      </div>
+
+      <div className="p-4 border-t border-line space-y-3 text-[12.5px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2 text-text-secondary">
+            <Phone size={14} /> Telefon:
+          </span>
+          <strong className="tabular-nums text-text">{worker.phone}</strong>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2 text-text-secondary">
+            <MapPin size={14} /> Hudud:
+          </span>
+          <span className="text-text font-medium truncate">
+            {[worker.regionName, worker.districtName].filter(Boolean).join(', ') || '—'}
+          </span>
+        </div>
+        {profile?.professions?.length > 0 && (
+          <div>
+            <div className="text-text-secondary mb-1.5">Mutaxassisliklari:</div>
+            <div className="flex flex-wrap gap-1.5">
+              {profile.professions.map((p) => (
+                <span key={p.id} className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary text-[11.5px] font-semibold">
+                  {p.name}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {profile?.about && (
+          <p className="m-0 p-2.5 rounded-xl bg-bg border border-line text-[12px] text-text whitespace-pre-line">
+            {profile.about}
+          </p>
+        )}
+
+        <div className="pt-2 space-y-2 border-t border-line">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onToggleKyc}
+            className={`w-full py-2.5 px-3 rounded-xl border-0 font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-2 font-sans ${
+              worker.workerVerified
+                ? 'bg-amber-500/15 text-amber-700 hover:bg-amber-500/25'
+                : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+            }`}
+          >
+            <ShieldCheck size={15} />
+            {worker.workerVerified ? 'KYC tasdiqini bekor qilish' : 'Ustani tasdiqlash (KYC)'}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/users', { state: { search: worker.phone } })}
+            className="w-full py-2 px-3 rounded-xl border border-line bg-bg hover:bg-surface text-text font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-1.5 font-sans"
+          >
+            <ExternalLink size={14} /> Foydalanuvchilarda ochish
+          </button>
         </div>
       </div>
     </div>
