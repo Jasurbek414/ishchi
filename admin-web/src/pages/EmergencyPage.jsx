@@ -1,1006 +1,879 @@
-import { useState, useEffect, useMemo } from 'react';
-import { api } from '../api/client.js';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Award,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Download,
+  ExternalLink,
+  FilterX,
+  HardHat,
+  LayoutGrid,
+  List,
+  Phone,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldCheck,
+  User,
+  Wrench,
+  X,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+import { api, ApiError } from '../api/client.js';
+import Modal from '../components/Modal.jsx';
 import { useToast } from '../components/Toast.jsx';
 import {
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Phone,
-  FileText,
-  FileCheck,
-  Search,
-  ExternalLink,
-  Eye,
-  RefreshCw,
-  Zap,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Check,
-  X,
-  User,
-  Calendar,
-  Award,
-  Wrench,
-  AlertTriangle,
-  Send,
-} from 'lucide-react';
+  DataPagination,
+  formatDateTimeUz,
+  formatShortDateUz,
+  InspectorPanel,
+  KpiCard,
+  LightboxModal,
+  PageHeader,
+  PillTabs,
+} from '../components/AdminUI.jsx';
+import { exportCsv } from '../utils/exportCsv.js';
+
+const STATUS_META = {
+  APPROVED: {
+    label: 'Tasdiqlangan',
+    pill: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
+    dot: 'bg-emerald-500',
+  },
+  PENDING: {
+    label: 'Tekshirilmoqda',
+    pill: 'bg-amber-500/12 text-amber-600 dark:text-amber-400',
+    dot: 'bg-amber-500',
+  },
+  REJECTED: {
+    label: 'Rad etilgan',
+    pill: 'bg-rose-500/12 text-rose-600 dark:text-rose-400',
+    dot: 'bg-rose-500',
+  },
+};
+
+const fmt = (n) => Number(n ?? 0).toLocaleString('uz-UZ');
+
+function initialsOf(name) {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return (name || 'U').slice(0, 2).toUpperCase();
+}
 
 export default function EmergencyPage() {
   const toast = useToast();
   const [stats, setStats] = useState({ pendingCount: 0, approvedCount: 0, rejectedCount: 0, totalSpecialists: 0 });
+  const [globalStats, setGlobalStats] = useState(null);
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('PENDING'); // PENDING | APPROVED | REJECTED | ALL
+  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | APPROVED | PENDING | REJECTED
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState('list'); // list | grid
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
 
-  // Review modal state
+  const [selectedApp, setSelectedApp] = useState(null);
   const [rejectModalApp, setRejectModalApp] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
-  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState(null);
 
-  // Detail modal state
-  const [detailApp, setDetailApp] = useState(null);
-
-  // Document photo preview lightbox modal
-  const [previewImage, setPreviewImage] = useState(null);
-  const [copiedPhone, setCopiedPhone] = useState(null);
-
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     try {
-      const data = await api.get('/api/admin/emergency/stats');
-      if (data) setStats(data);
-    } catch (err) {
-      console.error('Stats error:', err);
+      const [em, gl] = await Promise.all([
+        api.get('/api/admin/emergency/stats').catch(() => null),
+        api.get('/api/admin/stats', { days: 30 }).catch(() => null),
+      ]);
+      if (em) setStats(em);
+      if (gl) setGlobalStats(gl);
+    } catch {
+      // keep existing
     }
-  };
+  }, []);
 
-  const fetchApplications = async () => {
+  const fetchApplications = useCallback(async () => {
     setLoading(true);
     try {
-      const query = { page, size: 25 };
+      const query = { page, size: pageSize };
       if (statusFilter !== 'ALL') query.status = statusFilter;
       const data = await api.get('/api/admin/emergency/applications', query);
-      setApplications(data?.content || []);
+      const list = data?.content || [];
+      setApplications(list);
       setTotalPages(data?.totalPages || 1);
-      setTotalElements(data?.totalElements || (data?.content ? data.content.length : 0));
-    } catch (err) {
-      toast.error("Arizalarni yuklashda xatolik yuz berdi");
+      setTotalElements(data?.totalElements ?? list.length);
+      setSelectedApp((cur) => {
+        if (cur) {
+          const updated = list.find((a) => a.id === cur.id);
+          if (updated) return updated;
+        }
+        if (typeof window !== 'undefined' && window.innerWidth >= 1280 && !cur) {
+          return list[0] || null;
+        }
+        return cur;
+      });
+    } catch {
+      toast.error('Arizalarni yuklashda xatolik yuz berdi');
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter, page, pageSize, toast]);
 
   useEffect(() => {
     fetchStats();
-  }, []);
+  }, [fetchStats]);
 
   useEffect(() => {
     fetchApplications();
-  }, [statusFilter, page]);
+  }, [fetchApplications]);
 
-  const handleCopyPhone = (phone, e) => {
-    e?.stopPropagation();
-    if (!phone) return;
-    navigator.clipboard.writeText(phone);
-    setCopiedPhone(phone);
-    toast.success(`Nusxalandi: ${phone}`);
-    setTimeout(() => setCopiedPhone(null), 2000);
-  };
+  const categories = useMemo(
+    () => [...new Set(applications.map((a) => a.category).filter(Boolean))].sort(),
+    [applications]
+  );
 
-  const handleApprove = async (app, e) => {
-    e?.stopPropagation();
-    if (!window.confirm(`${app.workerFullName} arizasini tasdiqlab, shartnomani rasmiylashtirish va favqulodda mutaxassis maqomini berishni tasdiqlaysizmi?`)) {
-      return;
-    }
+  const filteredApps = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return applications.filter((app) => {
+      if (categoryFilter && app.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        (app.workerFullName || '').toLowerCase().includes(q) ||
+        (app.phone || '').toLowerCase().includes(q) ||
+        (app.category || '').toLowerCase().includes(q) ||
+        (app.passportData || '').toLowerCase().includes(q) ||
+        String(app.id).includes(q)
+      );
+    });
+  }, [applications, searchQuery, categoryFilter]);
+
+  async function handleApprove(app) {
+    if (!window.confirm(`${app.workerFullName} arizasini va hujjatlarini tasdiqlaysizmi?`)) return;
+    setSubmitting(true);
     try {
       await api.post(`/api/admin/emergency/applications/${app.id}/approve`, {});
-      toast.success(`${app.workerFullName} shartnomasi tasdiqlandi!`);
-      if (detailApp?.id === app.id) {
-        setDetailApp((prev) => (prev ? { ...prev, status: 'APPROVED', workerCurrentlyEmergency: true } : null));
-      }
+      toast.success(`${app.workerFullName} tasdiqlandi`);
       fetchStats();
       fetchApplications();
-    } catch (err) {
-      toast.error(err.message || "Tasdiqlashda xatolik");
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Tasdiqlashda xatolik');
+    } finally {
+      setSubmitting(false);
     }
-  };
+  }
 
-  const handleRejectSubmit = async (e) => {
+  async function handleRejectSubmit(e) {
     e.preventDefault();
     if (!rejectModalApp) return;
-    setIsSubmittingReview(true);
+    setSubmitting(true);
     try {
       await api.post(`/api/admin/emergency/applications/${rejectModalApp.id}/reject`, {
         reason: rejectionReason.trim(),
       });
-      toast.success("Ariza rad etildi va mutaxassisga bildirishnoma yuborildi");
-      if (detailApp?.id === rejectModalApp.id) {
-        setDetailApp((prev) => (prev ? { ...prev, status: 'REJECTED', rejectionReason: rejectionReason.trim() } : null));
-      }
+      toast.success('Ariza rad etildi');
       setRejectModalApp(null);
       setRejectionReason('');
       fetchStats();
       fetchApplications();
     } catch (err) {
-      toast.error(err.message || "Rad etishda xatolik");
+      toast.error(err instanceof ApiError ? err.message : 'Rad etishda xatolik');
     } finally {
-      setIsSubmittingReview(false);
+      setSubmitting(false);
     }
-  };
+  }
 
-  const handleToggleEmergency = async (app, currentStatus, e) => {
-    e?.stopPropagation();
+  async function handleToggleEmergency(app) {
+    if (!app.workerId) return;
     try {
-      const newStatus = !currentStatus;
-      await api.post(`/api/admin/emergency/workers/${app.workerId}/toggle?emergency=${newStatus}`);
-      toast.success(newStatus ? "Favqulodda maqomi faollashtirildi" : "Favqulodda maqomi o'chirildi");
-      if (detailApp?.id === app.id) {
-        setDetailApp((prev) => (prev ? { ...prev, workerCurrentlyEmergency: newStatus } : null));
-      }
+      const next = !app.workerCurrentlyEmergency;
+      await api.post(`/api/admin/emergency/workers/${app.workerId}/toggle?emergency=${next}`);
+      toast.success(next ? '24/7 tezkor maqomi yoqildi' : "24/7 maqomi o'chirildi");
       fetchStats();
       fetchApplications();
     } catch (err) {
-      toast.error(err.message || "Xatolik yuz berdi");
+      toast.error(err instanceof ApiError ? err.message : 'Xatolik yuz berdi');
     }
-  };
+  }
 
-  // Filter applications by search query client-side
-  const filteredApplications = useMemo(() => {
-    if (!searchQuery.trim()) return applications;
-    const q = searchQuery.toLowerCase().trim();
-    return applications.filter((app) => {
-      const name = (app.workerFullName || '').toLowerCase();
-      const phone = (app.phone || '').toLowerCase();
-      const category = (app.category || '').toLowerCase();
-      const passport = (app.passportData || '').toLowerCase();
-      const tg = (app.telegramUsername || '').toLowerCase();
-      return name.includes(q) || phone.includes(q) || category.includes(q) || passport.includes(q) || tg.includes(q);
-    });
-  }, [applications, searchQuery]);
+  function handleExport() {
+    if (!filteredApps.length) return toast.error("Eksport qilish uchun ma'lumot yo'q");
+    exportCsv(
+      'ishchi-ustalar-kyc.csv',
+      ['Ariza ID', 'Usta', 'Yo‘nalish', 'Telefon', 'Tajriba (yil)', 'Holat', '24/7 Faol', 'Sana'],
+      filteredApps.map((a) => [
+        a.id,
+        a.workerFullName,
+        a.category,
+        a.phone,
+        a.experienceYears ?? 0,
+        STATUS_META[a.status]?.label || a.status,
+        a.workerCurrentlyEmergency ? 'Ha' : "Yo'q",
+        formatShortDateUz(a.createdAt),
+      ])
+    );
+    toast.success('Eksport tayyor');
+  }
+
+  const allTotal = (stats.approvedCount || 0) + (stats.pendingCount || 0) + (stats.rejectedCount || 0);
+  const approvedPct = allTotal > 0 ? ((stats.approvedCount / allTotal) * 100).toFixed(1) : '0.0';
+  const pendingPct = allTotal > 0 ? ((stats.pendingCount / allTotal) * 100).toFixed(1) : '0.0';
+  const rejectedPct = allTotal > 0 ? ((stats.rejectedCount / allTotal) * 100).toFixed(1) : '0.0';
+  const hasFilters = statusFilter !== 'ALL' || categoryFilter || searchQuery;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-              <FileCheck className="w-5 h-5 text-indigo-600" />
+    <div className="space-y-4">
+      <PageHeader
+        title="Ustalar va KYC"
+        subtitle="Ustalarni boshqarish, identifikatsiya (KYC) hujjatlari va 24/7 shartnoma arizalari"
+        badge={
+          stats.pendingCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-bold bg-rose-500/12 text-rose-600 border border-rose-500/20">
+              KYC navbati: {stats.pendingCount}
+            </span>
+          )
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleExport}
+              className="btn bg-surface border border-line text-text hover:bg-bg inline-flex items-center gap-1.5"
+            >
+              <Download size={15} /> Export
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                fetchStats();
+                fetchApplications();
+              }}
+              className="btn btn-primary inline-flex items-center gap-1.5"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Yangilash
+            </button>
+          </>
+        }
+      />
+
+      {/* 4 Pastel KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <KpiCard
+          icon={HardHat}
+          tone="blue"
+          label="Jami ustalar"
+          value={globalStats ? fmt(globalStats.totalWorkers) : fmt(stats.totalSpecialists)}
+          sub={
+            globalStats && (
+              <span className="text-emerald-600 dark:text-emerald-400">
+                +{globalStats.workersGrowthPct}% o&apos;sish
+              </span>
+            )
+          }
+          active={statusFilter === 'ALL'}
+          onClick={() => {
+            setStatusFilter('ALL');
+            setPage(0);
+          }}
+        />
+        <KpiCard
+          icon={CheckCircle2}
+          tone="emerald"
+          label="Tasdiqlangan"
+          value={fmt(stats.approvedCount)}
+          sub={<span className="text-emerald-600 dark:text-emerald-400">({approvedPct}%) · 24/7: {stats.totalSpecialists}</span>}
+          active={statusFilter === 'APPROVED'}
+          onClick={() => {
+            setStatusFilter('APPROVED');
+            setPage(0);
+          }}
+        />
+        <KpiCard
+          icon={Clock}
+          tone="amber"
+          label="Tekshirilmoqda"
+          value={fmt(stats.pendingCount)}
+          sub={<span className="text-amber-600">({pendingPct}%) navbatda</span>}
+          active={statusFilter === 'PENDING'}
+          onClick={() => {
+            setStatusFilter('PENDING');
+            setPage(0);
+          }}
+        />
+        <KpiCard
+          icon={XCircle}
+          tone="rose"
+          label="Rad etilgan"
+          value={fmt(stats.rejectedCount)}
+          sub={<span className="text-rose-600">({rejectedPct}%)</span>}
+          active={statusFilter === 'REJECTED'}
+          onClick={() => {
+            setStatusFilter('REJECTED');
+            setPage(0);
+          }}
+        />
+      </div>
+
+      {/* Split Workspace */}
+      <div className="flex items-start gap-4">
+        <div className="flex-1 min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PillTabs
+              value={statusFilter}
+              onChange={(v) => {
+                setStatusFilter(v);
+                setPage(0);
+              }}
+              tabs={[
+                { value: 'ALL', label: 'Barchasi', count: allTotal },
+                { value: 'APPROVED', label: 'Tasdiqlangan', count: stats.approvedCount },
+                { value: 'PENDING', label: 'Tekshirilmoqda', count: stats.pendingCount },
+                { value: 'REJECTED', label: 'Rad etilgan', count: stats.rejectedCount },
+              ]}
+            />
+          </div>
+
+          <div className="card !p-0 overflow-hidden">
+            {/* Toolbar */}
+            <div className="flex flex-wrap items-center gap-2 p-3 border-b border-line bg-bg/40">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" />
+                <input
+                  type="text"
+                  className="input w-full !pl-9 !py-1.5 text-[13px]"
+                  placeholder="Usta nomi, telefon, pasport yoki kasb..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+
+              <select
+                className="select !py-1.5 text-[12.5px] max-w-full"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+              >
+                <option value="">Kasb (barchasi)</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('ALL');
+                    setCategoryFilter('');
+                    setSearchQuery('');
+                    setPage(0);
+                  }}
+                  className="btn bg-surface border border-line text-primary hover:bg-bg inline-flex items-center gap-1 !py-1.5 text-[12.5px]"
+                >
+                  <FilterX size={14} /> Filtrlarni tozalash
+                </button>
+              )}
+
+              <div className="flex items-center border border-line rounded-lg overflow-hidden ml-auto">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  aria-label="Jadval ko'rinishi"
+                  className={`p-1.5 border-0 cursor-pointer ${
+                    viewMode === 'list' ? 'bg-[#2563EB] text-white' : 'bg-surface text-text-secondary'
+                  }`}
+                >
+                  <List size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  aria-label="Karta ko'rinishi"
+                  className={`p-1.5 border-0 cursor-pointer ${
+                    viewMode === 'grid' ? 'bg-[#2563EB] text-white' : 'bg-surface text-text-secondary'
+                  }`}
+                >
+                  <LayoutGrid size={15} />
+                </button>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                Shartnomalar
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  24/7 Shartnoma & Hujjatlar
-                </span>
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Ishchilarning shartnoma arizalari, shaxsini tasdiqlovchi hujjatlar ekspertizasi va mutaxassislik maqomini boshqarish
-              </p>
-            </div>
+
+            {viewMode === 'list' ? (
+              <>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full border-collapse text-[13px]">
+                    <thead>
+                      <tr className="bg-bg/50 border-b border-line">
+                        <th className="py-2.5 px-3 text-left text-[11px] font-bold text-text-secondary">Usta</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Yo&apos;nalish</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Telefon</th>
+                        <th className="py-2.5 px-2 text-center text-[11px] font-bold text-text-secondary">Tajriba</th>
+                        <th className="py-2.5 px-2 text-center text-[11px] font-bold text-text-secondary">24/7</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Holat</th>
+                        <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Sana</th>
+                      </tr>
+                    </thead>
+                    <tbody className={loading ? 'opacity-60' : ''}>
+                      {filteredApps.map((app) => {
+                        const meta = STATUS_META[app.status] || STATUS_META.PENDING;
+                        const isSelected = selectedApp?.id === app.id;
+                        return (
+                          <tr
+                            key={app.id}
+                            onClick={() => setSelectedApp(app)}
+                            className={`border-b border-line last:border-b-0 cursor-pointer transition-colors hover:bg-primary/[0.04] ${
+                              isSelected ? 'bg-primary/[0.07]' : ''
+                            }`}
+                          >
+                            <td className="py-2.5 px-3">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {app.workerAvatarUrl ? (
+                                  <img
+                                    src={app.workerAvatarUrl}
+                                    alt=""
+                                    className="w-9 h-9 rounded-full object-cover border border-line shrink-0"
+                                  />
+                                ) : (
+                                  <span className="w-9 h-9 rounded-full bg-primary/14 text-primary font-extrabold text-[12px] grid place-items-center shrink-0">
+                                    {initialsOf(app.workerFullName)}
+                                  </span>
+                                )}
+                                <div className="min-w-0">
+                                  <div className="font-bold text-text truncate max-w-[165px]">
+                                    {app.workerFullName}
+                                  </div>
+                                  <div className="text-[11px] text-text-secondary tabular-nums">
+                                    ID: #{app.workerId || app.id}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-2.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/12 text-blue-600 dark:text-blue-400">
+                                <Wrench size={11} />
+                                {app.category || 'Umumiy'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-text tabular-nums whitespace-nowrap">{app.phone}</td>
+                            <td className="py-2.5 px-2 text-center font-semibold text-text tabular-nums">
+                              {app.experienceYears != null ? `${app.experienceYears} yil` : '—'}
+                            </td>
+                            <td className="py-2.5 px-2 text-center">
+                              {app.workerCurrentlyEmergency ? (
+                                <span title="24/7 Faol" className="inline-flex text-emerald-600">
+                                  <Zap size={16} fill="currentColor" />
+                                </span>
+                              ) : (
+                                <span className="text-text-secondary">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2.5">
+                              <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${meta.pill}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
+                                {meta.label}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-2.5 text-text-secondary whitespace-nowrap tabular-nums">
+                              {formatShortDateUz(app.createdAt)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile List Cards (< 768px) */}
+                <div className="md:hidden divide-y divide-line">
+                  {filteredApps.map((app) => {
+                    const meta = STATUS_META[app.status] || STATUS_META.PENDING;
+                    return (
+                      <button
+                        key={app.id}
+                        type="button"
+                        onClick={() => setSelectedApp(app)}
+                        className="w-full p-3.5 bg-transparent border-0 text-left flex items-center justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[13.5px] text-text truncate">{app.workerFullName}</div>
+                          <div className="text-[12px] text-text-secondary truncate">
+                            {app.category} · {app.phone}
+                          </div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${meta.pill}`}>
+                          {meta.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredApps.map((app) => {
+                  const meta = STATUS_META[app.status] || STATUS_META.PENDING;
+                  return (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => setSelectedApp(app)}
+                      className={`p-3.5 rounded-xl border text-left bg-bg/40 hover:bg-bg cursor-pointer font-sans transition-all ${
+                        selectedApp?.id === app.id ? 'border-primary ring-2 ring-primary/20' : 'border-line'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="font-bold text-[13.5px] text-text truncate">{app.workerFullName}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${meta.pill}`}>
+                          {meta.label}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-text-secondary">{app.category}</div>
+                      <div className="text-[12px] font-medium text-text mt-1 tabular-nums">{app.phone}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {filteredApps.length === 0 && !loading && (
+              <div className="empty-state">Arizalar topilmadi</div>
+            )}
+
+            <DataPagination
+              page={page}
+              pageSize={pageSize}
+              totalElements={totalElements}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              onPageSizeChange={(s) => {
+                setPageSize(s);
+                setPage(0);
+              }}
+            />
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            fetchStats();
-            fetchApplications();
-          }}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl shadow-xs transition"
+        {/* Right Split KYC Inspector */}
+        <InspectorPanel
+          open={Boolean(selectedApp)}
+          onClose={() => setSelectedApp(null)}
+          title={selectedApp?.workerFullName}
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-indigo-600' : ''}`} />
-          <span>Yangilash</span>
+          {selectedApp && (
+            <KycInspector
+              app={selectedApp}
+              submitting={submitting}
+              onClose={() => setSelectedApp(null)}
+              onApprove={() => handleApprove(selectedApp)}
+              onReject={() => setRejectModalApp(selectedApp)}
+              onToggleEmergency={() => handleToggleEmergency(selectedApp)}
+              onPreviewPhoto={(src, title) => setPreviewPhoto({ src, title })}
+            />
+          )}
+        </InspectorPanel>
+      </div>
+
+      {/* Reject Reason Modal */}
+      {rejectModalApp && (
+        <Modal title={`Rad etish — ${rejectModalApp.workerFullName}`} onClose={() => setRejectModalApp(null)}>
+          <form onSubmit={handleRejectSubmit} className="space-y-3">
+            <div className="field">
+              <label>Rad etish sababi (foydalanuvchiga yuboriladi)</label>
+              <textarea
+                rows={4}
+                required
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="Masalan: Pasport rasmi xira tushgan yoki ma'lumotlar mos kelmadi..."
+              />
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setRejectModalApp(null)}>
+                Bekor qilish
+              </button>
+              <button type="submit" className="btn bg-danger text-white" disabled={submitting || !rejectionReason.trim()}>
+                {submitting ? 'Yuborilmoqda...' : 'Rad etish'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      <LightboxModal
+        src={previewPhoto?.src}
+        title={previewPhoto?.title}
+        onClose={() => setPreviewPhoto(null)}
+      />
+    </div>
+  );
+}
+
+function KycInspector({
+  app,
+  submitting,
+  onClose,
+  onApprove,
+  onReject,
+  onToggleEmergency,
+  onPreviewPhoto,
+}) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [tab, setTab] = useState('kyc'); // kyc | profil | hujjatlar
+  const meta = STATUS_META[app.status] || STATUS_META.PENDING;
+
+  const docs = [
+    { key: 'front', label: 'Pasport (old)', url: app.passportPhotoUrl },
+    { key: 'back', label: 'Pasport (orqa)', url: app.passportBackUrl },
+    { key: 'cert', label: 'Sertifikat / Selfie', url: app.certificateUrl },
+    { key: 'tools', label: 'Asboblar rasmi', url: app.toolsPhotoUrl },
+  ].filter((d) => d.url);
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
+        <span className="text-[11.5px] font-bold uppercase tracking-wider text-text-secondary">
+          KYC &amp; Shartnoma
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Yopish"
+          className="w-7 h-7 rounded-lg bg-bg border-0 text-text-secondary hover:text-text cursor-pointer grid place-items-center"
+        >
+          <X size={15} />
         </button>
       </div>
 
-      {/* KPI Stats Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div
-          onClick={() => { setStatusFilter('PENDING'); setPage(0); }}
-          className={`cursor-pointer rounded-2xl p-4 transition-all border ${
-            statusFilter === 'PENDING'
-              ? 'bg-amber-500/10 border-amber-300 ring-2 ring-amber-400/40 shadow-sm'
-              : 'bg-white border-slate-200 hover:border-amber-300 shadow-xs'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-700">Kutilmoqda</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-900 mt-2">{stats.pendingCount}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Tekshirilishi kerak bo'lgan arizalar</div>
-        </div>
-
-        <div
-          onClick={() => { setStatusFilter('APPROVED'); setPage(0); }}
-          className={`cursor-pointer rounded-2xl p-4 transition-all border ${
-            statusFilter === 'APPROVED'
-              ? 'bg-emerald-500/10 border-emerald-300 ring-2 ring-emerald-400/40 shadow-sm'
-              : 'bg-white border-slate-200 hover:border-emerald-300 shadow-xs'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-700">Tasdiqlangan</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-900 mt-2">{stats.approvedCount}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Faol shartnomalar soni</div>
-        </div>
-
-        <div
-          onClick={() => { setStatusFilter('REJECTED'); setPage(0); }}
-          className={`cursor-pointer rounded-2xl p-4 transition-all border ${
-            statusFilter === 'REJECTED'
-              ? 'bg-rose-500/10 border-rose-300 ring-2 ring-rose-400/40 shadow-sm'
-              : 'bg-white border-slate-200 hover:border-rose-300 shadow-xs'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-rose-700">Rad etilgan</span>
-            <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center">
-              <XCircle className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-900 mt-2">{stats.rejectedCount}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Hujjatlari qanoatlantirmagan</div>
-        </div>
-
-        <div
-          onClick={() => { setStatusFilter('ALL'); setPage(0); }}
-          className={`cursor-pointer rounded-2xl p-4 transition-all border ${
-            statusFilter === 'ALL'
-              ? 'bg-indigo-500/10 border-indigo-300 ring-2 ring-indigo-400/40 shadow-sm'
-              : 'bg-white border-slate-200 hover:border-indigo-300 shadow-xs'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-indigo-700">Faol ustalar</span>
-            <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
-              <Zap className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-slate-900 mt-2">{stats.totalSpecialists}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">24/7 xizmat ko'rsatishga tayyor</div>
-        </div>
-      </div>
-
-      {/* Table Container Card */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        {/* Filters and Search Bar */}
-        <div className="p-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/50">
-          {/* Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-            {[
-              { key: 'PENDING', label: 'Kutilayotgan', count: stats.pendingCount },
-              { key: 'APPROVED', label: 'Tasdiqlangan', count: stats.approvedCount },
-              { key: 'REJECTED', label: 'Rad etilgan', count: stats.rejectedCount },
-              { key: 'ALL', label: 'Barchasi', count: null },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => {
-                  setStatusFilter(tab.key);
-                  setPage(0);
-                }}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 ${
-                  statusFilter === tab.key
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.count !== null && (
-                  <span
-                    className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
-                      statusFilter === tab.key ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {/* Search box */}
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Qidiruv: ism, telefon, yo'nalish..."
-              className="w-full text-xs pl-9 pr-8 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Modern Structured Table */}
-        <div className="overflow-x-auto">
-          {loading ? (
-            <div className="py-24 flex flex-col items-center justify-center text-slate-400 gap-3">
-              <RefreshCw className="w-7 h-7 animate-spin text-indigo-600" />
-              <span className="text-xs font-semibold text-slate-600">Arizalar yuklanmoqda...</span>
-            </div>
-          ) : filteredApplications.length === 0 ? (
-            <div className="py-20 text-center px-4">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl mb-3">
-                <FileText className="w-7 h-7" />
-              </div>
-              <h3 className="font-bold text-slate-800 text-sm">Arizalar topilmadi</h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                {searchQuery
-                  ? "Qidiruv bo'yicha hech qanday ariza mos kelmadi. Filterni o'zgartirib ko'ring."
-                  : "Ushbu bo'limda hozircha arizalar mavjud emas."}
-              </p>
-            </div>
-          ) : (
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
-                  <th className="py-3.5 px-4">Mutaxassis</th>
-                  <th className="py-3.5 px-4">Yo'nalish & Tajriba</th>
-                  <th className="py-3.5 px-4">Aloqa</th>
-                  <th className="py-3.5 px-4">Hujjatlar</th>
-                  <th className="py-3.5 px-4">Sana & Holat</th>
-                  <th className="py-3.5 px-4 text-right">Amallar</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredApplications.map((app) => (
-                  <tr
-                    key={app.id}
-                    onClick={() => setDetailApp(app)}
-                    className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
-                  >
-                    {/* Mutaxassis */}
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 relative">
-                          {app.workerAvatarUrl ? (
-                            <img src={app.workerAvatarUrl} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center font-bold text-slate-500 bg-gradient-to-br from-indigo-50 to-slate-100 text-xs">
-                              {app.workerFullName?.slice(0, 2).toUpperCase() || 'U'}
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-slate-900 group-hover:text-indigo-600 transition text-[13px]">
-                              {app.workerFullName || 'Noma\'lum mutaxassis'}
-                            </span>
-                            {app.workerCurrentlyEmergency && (
-                              <span
-                                title="Favqulodda tezkor buyurtmalarni qabul qiladi"
-                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-black border border-emerald-200"
-                              >
-                                <Zap className="w-2.5 h-2.5 fill-emerald-500 text-emerald-500" /> Faol
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                            ID: #{app.workerId || app.id}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Yo'nalish & Tajriba */}
-                    <td className="py-3.5 px-4">
-                      <div className="space-y-1">
-                        <div className="inline-block px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold text-[11px] border border-indigo-100">
-                          {app.category || 'Belgilanmagan'}
-                        </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                          <Award className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span>{app.experienceYears ? `${app.experienceYears} yil staj` : 'Staj ko\'rsatilmagan'}</span>
-                        </div>
-                        {app.passportData && (
-                          <div className="text-[10.5px] text-slate-400 font-mono flex items-center gap-1">
-                            <FileText className="w-2.5 h-2.5" />
-                            <span>{app.passportData}</span>
-                          </div>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Aloqa */}
-                    <td className="py-3.5 px-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-semibold text-slate-800 font-mono text-[12px]">{app.phone}</span>
-                          <button
-                            type="button"
-                            onClick={(e) => handleCopyPhone(app.phone, e)}
-                            title="Telefon raqamni nusxalash"
-                            className="p-1 text-slate-400 hover:text-indigo-600 rounded-md hover:bg-slate-100 transition"
-                          >
-                            {copiedPhone === app.phone ? (
-                              <Check className="w-3 h-3 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                          </button>
-                        </div>
-                        {app.telegramUsername ? (
-                          <a
-                            href={`https://t.me/${app.telegramUsername.replace('@', '')}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 text-[11px] text-sky-600 hover:text-sky-700 font-medium hover:underline"
-                          >
-                            <Send className="w-3 h-3" />
-                            <span>@{app.telegramUsername.replace('@', '')}</span>
-                          </a>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 italic">Telegram yo'q</span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Hujjatlar */}
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                        {/* Pasport Oldi */}
-                        {app.passportPhotoUrl ? (
-                          <div
-                            onClick={() => setPreviewImage({ url: app.passportPhotoUrl, title: `${app.workerFullName} - Pasport (Oldi)` })}
-                            title="Pasport (Oldi) - Ko'rish uchun bosing"
-                            className="group/doc relative w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden cursor-pointer hover:border-indigo-400 transition"
-                          >
-                            <img src={app.passportPhotoUrl} alt="Pasport oldi" className="w-full h-full object-cover group-hover/doc:scale-110 transition" />
-                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover/doc:opacity-100 transition flex items-center justify-center text-white">
-                              <Eye className="w-3 h-3" />
-                            </div>
-                          </div>
-                        ) : (
-                          <div
-                            title="Pasport oldi yuklanmagan"
-                            className="w-9 h-9 rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-[9px] text-slate-400 text-center font-semibold"
-                          >
-                            P1-
-                          </div>
-                        )}
-
-                        {/* Pasport Orqasi */}
-                        {app.passportBackUrl ? (
-                          <div
-                            onClick={() => setPreviewImage({ url: app.passportBackUrl, title: `${app.workerFullName} - Pasport (Orqasi)` })}
-                            title="Pasport (Orqasi) - Ko'rish uchun bosing"
-                            className="group/doc relative w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden cursor-pointer hover:border-indigo-400 transition"
-                          >
-                            <img src={app.passportBackUrl} alt="Pasport orqasi" className="w-full h-full object-cover group-hover/doc:scale-110 transition" />
-                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover/doc:opacity-100 transition flex items-center justify-center text-white">
-                              <Eye className="w-3 h-3" />
-                            </div>
-                          </div>
-                        ) : (
-                          <div
-                            title="Pasport orqasi yuklanmagan"
-                            className="w-9 h-9 rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-[9px] text-slate-400 text-center font-semibold"
-                          >
-                            P2-
-                          </div>
-                        )}
-
-                        {/* Sertifikat */}
-                        {app.certificateUrl ? (
-                          <div
-                            onClick={() => setPreviewImage({ url: app.certificateUrl, title: `${app.workerFullName} - Sertifikat / Diplom` })}
-                            title="Sertifikat / Diplom - Ko'rish uchun bosing"
-                            className="group/doc relative w-9 h-9 rounded-lg bg-slate-100 border border-emerald-200 overflow-hidden cursor-pointer hover:border-emerald-400 transition"
-                          >
-                            <img src={app.certificateUrl} alt="Sertifikat" className="w-full h-full object-cover group-hover/doc:scale-110 transition" />
-                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover/doc:opacity-100 transition flex items-center justify-center text-white">
-                              <Award className="w-3 h-3" />
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {/* Asboblar fotosurati */}
-                        {app.toolsPhotoUrl ? (
-                          <div
-                            onClick={() => setPreviewImage({ url: app.toolsPhotoUrl, title: `${app.workerFullName} - Asboblar va Avtomobil` })}
-                            title="Asboblar / Jihozlar - Ko'rish uchun bosing"
-                            className="group/doc relative w-9 h-9 rounded-lg bg-slate-100 border border-amber-200 overflow-hidden cursor-pointer hover:border-amber-400 transition"
-                          >
-                            <img src={app.toolsPhotoUrl} alt="Asboblar" className="w-full h-full object-cover group-hover/doc:scale-110 transition" />
-                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover/doc:opacity-100 transition flex items-center justify-center text-white">
-                              <Wrench className="w-3 h-3" />
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    </td>
-
-                    {/* Sana & Holat */}
-                    <td className="py-3.5 px-4">
-                      <div className="space-y-1">
-                        <div>
-                          {app.status === 'PENDING' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold border border-amber-200">
-                              <Clock className="w-3 h-3" /> Kutilmoqda
-                            </span>
-                          )}
-                          {app.status === 'APPROVED' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
-                              <CheckCircle2 className="w-3 h-3" /> Tasdiqlangan
-                            </span>
-                          )}
-                          {app.status === 'REJECTED' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-bold border border-rose-200">
-                              <XCircle className="w-3 h-3" /> Rad etilgan
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-slate-400 flex items-center gap-1">
-                          <Calendar className="w-3 h-3" />
-                          <span>{new Date(app.createdAt).toLocaleDateString('uz-UZ')}</span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Amallar */}
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => setDetailApp(app)}
-                          title="Batafsil ma'lumotni ko'rish"
-                          className="p-1.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition border border-transparent hover:border-indigo-200"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-
-                        {app.status === 'PENDING' ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={(e) => handleApprove(app, e)}
-                              title="Arizani tasdiqlash"
-                              className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 transition shadow-xs active:scale-95"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Tasdiqlash</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setRejectModalApp(app);
-                                setRejectionReason('');
-                              }}
-                              title="Arizani rad etish"
-                              className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-bold text-[11px] flex items-center gap-1 transition active:scale-95"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Rad etish</span>
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={(e) => handleToggleEmergency(app, app.workerCurrentlyEmergency, e)}
-                            title={app.workerCurrentlyEmergency ? "Favqulodda maqomini o'chirish" : "Favqulodda maqomini yoqish"}
-                            className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] flex items-center gap-1 transition border ${
-                              app.workerCurrentlyEmergency
-                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
-                                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
-                            }`}
-                          >
-                            <Zap className="w-3.5 h-3.5" />
-                            <span>{app.workerCurrentlyEmergency ? "O'chirish" : "Yoqish"}</span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        {/* Pagination Footer */}
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-slate-200 flex items-center justify-between bg-slate-50/50">
-            <span className="text-xs text-slate-500 font-medium">
-              Jami <strong>{totalElements}</strong> ta arizadan sahifa {page + 1} / {totalPages}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                disabled={page <= 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none text-xs font-bold text-slate-700 transition flex items-center gap-1"
-              >
-                <ChevronLeft className="w-4 h-4" /> Oldingi
-              </button>
-              <button
-                disabled={page >= totalPages - 1}
-                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none text-xs font-bold text-slate-700 transition flex items-center gap-1"
-              >
-                Keyingi <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+      {/* Header Identity */}
+      <div className="px-4 pb-3 flex items-center gap-3">
+        {app.workerAvatarUrl ? (
+          <img
+            src={app.workerAvatarUrl}
+            alt=""
+            className="w-13 h-13 rounded-full object-cover border border-line shrink-0"
+          />
+        ) : (
+          <span className="w-13 h-13 rounded-full bg-primary/14 text-primary font-extrabold text-[17px] grid place-items-center shrink-0">
+            {initialsOf(app.workerFullName)}
+          </span>
         )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="font-extrabold text-[15.5px] text-text truncate">{app.workerFullName}</span>
+            {app.status === 'APPROVED' && <ShieldCheck size={16} className="text-[#2563EB] shrink-0" />}
+          </div>
+          <div className="text-[11.5px] text-text-secondary tabular-nums">
+            Ariza #{app.id} {app.workerId ? `· Usta #${app.workerId}` : ''}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold ${meta.pill}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
+              {meta.label}
+            </span>
+            {app.workerCurrentlyEmergency && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-indigo-500/12 text-indigo-600">
+                <Zap size={10} /> 24/7 Faol
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Detail Slideout / Modal */}
-      {detailApp && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div
-            className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-6 my-auto max-h-[90vh] overflow-y-auto border border-slate-100"
-            onClick={(e) => e.stopPropagation()}
+      {/* Tabs */}
+      <div className="flex border-b border-line px-4 gap-4">
+        {[
+          { key: 'kyc', label: 'KYC' },
+          { key: 'profil', label: 'Profil' },
+          { key: 'hujjatlar', label: `Hujjatlar (${docs.length})` },
+        ].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={[
+              'py-2 text-[12.5px] font-bold bg-transparent border-0 border-b-2 cursor-pointer whitespace-nowrap font-sans',
+              tab === t.key ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-text-secondary',
+            ].join(' ')}
           >
-            {/* Modal Header */}
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 overflow-hidden shrink-0">
-                  {detailApp.workerAvatarUrl ? (
-                    <img src={detailApp.workerAvatarUrl} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center font-black text-indigo-700 text-lg">
-                      {detailApp.workerFullName?.slice(0, 2).toUpperCase() || 'U'}
-                    </div>
-                  )}
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="p-4 space-y-3.5">
+        {tab === 'kyc' && (
+          <>
+            <div>
+              <div className="text-[12px] font-extrabold text-text mb-2">Identifikatsiya ma&apos;lumotlari</div>
+              <div className="space-y-2 text-[12.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-text-secondary">
+                    <Phone size={14} /> Telefon:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigator.clipboard?.writeText(app.phone).then(() => toast.success('Telefon nusxalandi'), () => {})
+                    }
+                    className="bg-transparent border-0 p-0 font-semibold text-text cursor-pointer inline-flex items-center gap-1 tabular-nums"
+                  >
+                    {app.phone} <Copy size={12} className="text-text-secondary" />
+                  </button>
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-black text-slate-900">{detailApp.workerFullName}</h2>
-                    {detailApp.workerCurrentlyEmergency && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-black border border-emerald-200">
-                        <Zap className="w-3 h-3 fill-emerald-500" /> Faol
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-slate-500 mt-1">
-                    <span className="font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
-                      {detailApp.category}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-text-secondary">
+                    <User size={14} /> Pasport:
+                  </span>
+                  <strong className="text-text truncate">{app.passportData || 'Kiritilmagan'}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-text-secondary">
+                    <Wrench size={14} /> Yo&apos;nalish:
+                  </span>
+                  <strong className="text-text">{app.category || '—'}</strong>
+                </div>
+                {app.telegramUsername && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-text-secondary">
+                      <Send size={14} /> Telegram:
                     </span>
-                    <span>• ID: #{detailApp.workerId || detailApp.id}</span>
-                    <span>• {new Date(detailApp.createdAt).toLocaleDateString('uz-UZ')}</span>
+                    <strong className="text-primary">{app.telegramUsername}</strong>
                   </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setDetailApp(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Applicant Details Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-slate-400 font-semibold block text-[11px]">Telefon raqami</span>
-                <div className="flex items-center justify-between font-bold text-slate-800 text-[13px]">
-                  <span>{detailApp.phone}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => handleCopyPhone(detailApp.phone, e)}
-                    className="p-1 hover:bg-slate-200 rounded text-slate-500"
-                    title="Nusxalash"
-                  >
-                    {copiedPhone === detailApp.phone ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-slate-400 font-semibold block text-[11px]">Telegram akkaunt</span>
-                <div className="font-bold text-slate-800 text-[13px]">
-                  {detailApp.telegramUsername ? (
-                    <a
-                      href={`https://t.me/${detailApp.telegramUsername.replace('@', '')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sky-600 hover:underline inline-flex items-center gap-1"
-                    >
-                      <Send className="w-3 h-3" /> @{detailApp.telegramUsername.replace('@', '')}
-                    </a>
-                  ) : (
-                    <span className="text-slate-400 font-normal">Kiritilmagan</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-slate-400 font-semibold block text-[11px]">Pasport ma'lumotlari</span>
-                <div className="font-bold text-slate-800 text-[13px] font-mono">
-                  {detailApp.passportData || <span className="text-slate-400 font-normal">Kiritilmagan</span>}
-                </div>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-slate-400 font-semibold block text-[11px]">Ish tajribasi</span>
-                <div className="font-bold text-slate-800 text-[13px]">
-                  {detailApp.experienceYears ? `${detailApp.experienceYears} yil` : <span className="text-slate-400 font-normal">Ko'rsatilmagan</span>}
-                </div>
+                )}
               </div>
             </div>
 
-            {/* Description or Notes */}
-            {detailApp.description && (
-              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 text-xs">
-                <span className="font-bold text-slate-700 block mb-1">Mutaxassisning arizaga izohi:</span>
-                <p className="text-slate-600 leading-relaxed whitespace-pre-wrap">{detailApp.description}</p>
-              </div>
-            )}
-
-            {/* Rejection Reason if any */}
-            {detailApp.rejectionReason && (
-              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs">
-                <span className="font-bold text-rose-800 block mb-1">Rad etish sababi:</span>
-                <p className="text-rose-700 leading-relaxed">{detailApp.rejectionReason}</p>
-              </div>
-            )}
-
-            {/* Document Gallery */}
-            <div className="space-y-2">
-              <span className="text-xs font-bold text-slate-700 block">Yuklangan hujjatlar:</span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {/* Passport Front */}
-                <div className="space-y-1">
-                  <span className="text-[10px] font-semibold text-slate-400 block">Pasport (Oldi)</span>
-                  {detailApp.passportPhotoUrl ? (
-                    <div
-                      onClick={() => setPreviewImage({ url: detailApp.passportPhotoUrl, title: 'Pasport (Oldi tomoni)' })}
-                      className="group relative h-28 bg-slate-100 rounded-xl overflow-hidden border border-slate-200 cursor-pointer hover:border-indigo-400 transition"
-                    >
-                      <img src={detailApp.passportPhotoUrl} alt="Pasport" className="w-full h-full object-cover group-hover:scale-105 transition" />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white text-[11px] font-bold gap-1">
-                        <Eye className="w-3.5 h-3.5" /> Kattalashtirish
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="h-28 bg-slate-50 border border-dashed border-slate-200 rounded-xl flex items-center justify-center text-slate-400 text-xs text-center p-2">
-                      Yuklanmagan
-                    </div>
-                  )}
+            <div>
+              <div className="text-[12px] font-extrabold text-text mb-2">Hujjatlar</div>
+              {docs.length === 0 ? (
+                <div className="p-3 rounded-xl bg-bg border border-line text-[12px] text-text-secondary text-center">
+                  Hujjat rasmlari yuklanmagan
                 </div>
-
-                {/* Passport Back */}
-                <div className="space-y-1">
-                  <span className="text-[10px] font-semibold text-slate-400 block">Pasport (Orqasi)</span>
-                  {detailApp.passportBackUrl ? (
-                    <div
-                      onClick={() => setPreviewImage({ url: detailApp.passportBackUrl, title: 'Pasport (Orqa tomoni)' })}
-                      className="group relative h-28 bg-slate-100 rounded-xl overflow-hidden border border-slate-200 cursor-pointer hover:border-indigo-400 transition"
-                    >
-                      <img src={detailApp.passportBackUrl} alt="Pasport orqasi" className="w-full h-full object-cover group-hover:scale-105 transition" />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white text-[11px] font-bold gap-1">
-                        <Eye className="w-3.5 h-3.5" /> Kattalashtirish
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="h-28 bg-slate-50 border border-dashed border-slate-200 rounded-xl flex items-center justify-center text-slate-400 text-xs text-center p-2">
-                      Yuklanmagan
-                    </div>
-                  )}
-                </div>
-
-                {/* Certificate */}
-                <div className="space-y-1">
-                  <span className="text-[10px] font-semibold text-slate-400 block">Sertifikat / Diplom</span>
-                  {detailApp.certificateUrl ? (
-                    <div
-                      onClick={() => setPreviewImage({ url: detailApp.certificateUrl, title: 'Sertifikat / Malaka hujjati' })}
-                      className="group relative h-28 bg-slate-100 rounded-xl overflow-hidden border border-emerald-200 cursor-pointer hover:border-emerald-400 transition"
-                    >
-                      <img src={detailApp.certificateUrl} alt="Sertifikat" className="w-full h-full object-cover group-hover:scale-105 transition" />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white text-[11px] font-bold gap-1">
-                        <Eye className="w-3.5 h-3.5" /> Kattalashtirish
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="h-28 bg-slate-50 border border-dashed border-slate-200 rounded-xl flex items-center justify-center text-slate-400 text-xs text-center p-2">
-                      Mavjud emas
-                    </div>
-                  )}
-                </div>
-
-                {/* Tools Photo */}
-                <div className="space-y-1">
-                  <span className="text-[10px] font-semibold text-slate-400 block">Asboblar & Avto</span>
-                  {detailApp.toolsPhotoUrl ? (
-                    <div
-                      onClick={() => setPreviewImage({ url: detailApp.toolsPhotoUrl, title: 'Asboblar va Avtomobil' })}
-                      className="group relative h-28 bg-slate-100 rounded-xl overflow-hidden border border-amber-200 cursor-pointer hover:border-amber-400 transition"
-                    >
-                      <img src={detailApp.toolsPhotoUrl} alt="Asboblar" className="w-full h-full object-cover group-hover:scale-105 transition" />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white text-[11px] font-bold gap-1">
-                        <Eye className="w-3.5 h-3.5" /> Kattalashtirish
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="h-28 bg-slate-50 border border-dashed border-slate-200 rounded-xl flex items-center justify-center text-slate-400 text-xs text-center p-2">
-                      Mavjud emas
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Actions Footer */}
-            <div className="flex flex-col sm:flex-row items-center justify-end gap-2 pt-4 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setDetailApp(null)}
-                className="w-full sm:w-auto px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition"
-              >
-                Yopish
-              </button>
-
-              {detailApp.status === 'PENDING' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRejectModalApp(detailApp);
-                      setRejectionReason('');
-                    }}
-                    className="w-full sm:w-auto px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition active:scale-95"
-                  >
-                    <XCircle className="w-4 h-4" /> Rad etish
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApprove(detailApp)}
-                    className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs flex items-center justify-center gap-1.5 transition active:scale-95"
-                  >
-                    <CheckCircle2 className="w-4 h-4" /> Tasdiqlash
-                  </button>
-                </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => handleToggleEmergency(detailApp, detailApp.workerCurrentlyEmergency)}
-                  className={`w-full sm:w-auto px-5 py-2.5 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition border ${
-                    detailApp.workerCurrentlyEmergency
-                      ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
-                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
-                  }`}
-                >
-                  <Zap className="w-4 h-4" />
-                  <span>{detailApp.workerCurrentlyEmergency ? "Favqulodda maqomini o'chirish" : "Favqulodda maqomini yoqish"}</span>
-                </button>
+                <div className="grid grid-cols-3 gap-2">
+                  {docs.map((d) => (
+                    <button
+                      key={d.key}
+                      type="button"
+                      onClick={() => onPreviewPhoto(d.url, `${app.workerFullName} — ${d.label}`)}
+                      className="group relative rounded-xl overflow-hidden border border-line bg-bg p-0 cursor-pointer text-left"
+                    >
+                      <img src={d.url} alt={d.label} className="w-full h-20 object-cover block" />
+                      <div className="px-1.5 py-1 text-[10px] font-semibold text-text-secondary truncate text-center">
+                        {d.label}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
+          </>
+        )}
+
+        {tab === 'profil' && (
+          <div className="space-y-2.5 text-[12.5px]">
+            <div className="flex justify-between py-1.5 border-b border-line">
+              <span className="text-text-secondary">Tajriba</span>
+              <strong>{app.experienceYears != null ? `${app.experienceYears} yil` : '—'}</strong>
+            </div>
+            <div className="flex justify-between py-1.5 border-b border-line">
+              <span className="text-text-secondary">Ariza sanasi</span>
+              <strong>{formatDateTimeUz(app.createdAt)}</strong>
+            </div>
+            {app.reviewedAt && (
+              <div className="flex justify-between py-1.5 border-b border-line">
+                <span className="text-text-secondary">Ko&apos;rilgan sana</span>
+                <strong>{formatDateTimeUz(app.reviewedAt)}</strong>
+              </div>
+            )}
+            {app.description && (
+              <div className="p-2.5 rounded-xl bg-bg border border-line">
+                <div className="text-[11px] font-bold text-text-secondary mb-1">Tavsif</div>
+                <p className="m-0 text-[12.5px] text-text whitespace-pre-line">{app.description}</p>
+              </div>
+            )}
+            {app.rejectionReason && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300">
+                <div className="text-[11px] font-bold mb-0.5">Rad etish sababi</div>
+                <div className="text-[12px]">{app.rejectionReason}</div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Rejection Modal */}
-      {rejectModalApp && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-in fade-in duration-150 border border-slate-100 space-y-4">
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <h3 className="font-extrabold text-slate-900 text-base">
-                Arizani rad etish: {rejectModalApp.workerFullName}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Rad etish sababi mutaxassis ilovasida ko'rinadi va unga bildirishnoma yuboriladi:
-              </p>
-            </div>
-
-            {/* Quick preset reasons */}
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold text-slate-500 block">Tezkor andozalar:</span>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  "Pasport fotosurati xira yoki noaniq",
-                  "Mutaxassislik sertifikati yoki diplomi talab qilinadi",
-                  "Kiritilgan ma'lumotlar pasport bilan mos kelmadi",
-                  "Telefon orqali bog'lanish imkoni bo'lmadi",
-                ].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setRejectionReason(preset)}
-                    className="text-[10.5px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <form onSubmit={handleRejectSubmit} className="space-y-4">
-              <textarea
-                required
-                rows={3}
-                placeholder="Rad etish sababini batafsil yozing..."
-                value={rejectionReason}
-                onChange={(e) => setRejectionReason(e.target.value)}
-                className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500"
-              />
-
-              <div className="flex gap-2 justify-end">
+        {tab === 'hujjatlar' && (
+          <div className="space-y-2.5">
+            {docs.length === 0 ? (
+              <div className="text-center py-6 text-[12.5px] text-text-secondary">Rasmlar topilmadi</div>
+            ) : (
+              docs.map((d) => (
                 <button
+                  key={d.key}
                   type="button"
-                  onClick={() => setRejectModalApp(null)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition"
+                  onClick={() => onPreviewPhoto(d.url, `${app.workerFullName} — ${d.label}`)}
+                  className="w-full rounded-xl overflow-hidden border border-line bg-bg p-0 cursor-pointer block text-left"
                 >
-                  Bekor qilish
+                  <img src={d.url} alt={d.label} className="w-full h-40 object-cover block" />
+                  <div className="px-3 py-1.5 text-[12px] font-bold text-text flex items-center justify-between">
+                    <span>{d.label}</span>
+                    <ExternalLink size={13} className="text-text-secondary" />
+                  </div>
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingReview || !rejectionReason.trim()}
-                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-xs disabled:opacity-50 transition"
-                >
-                  {isSubmittingReview ? "Rad etilmoqda..." : "Rad etish"}
-                </button>
-              </div>
-            </form>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* Action Stack matching mockup */}
+        <div className="pt-2 space-y-2 border-t border-line">
+          {app.status !== 'APPROVED' ? (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onApprove}
+              className="w-full py-2.5 px-3 rounded-xl border-0 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-2 font-sans"
+            >
+              <Check size={15} /> Tasdiqlash (KYC &amp; 24/7)
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggleEmergency}
+              className="w-full py-2.5 px-3 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 text-[#1D4ED8] font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-2 font-sans"
+            >
+              <Zap size={15} /> {app.workerCurrentlyEmergency ? "24/7 maqomini o'chirish" : '24/7 maqomini yoqish'}
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            {app.status !== 'REJECTED' && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={onReject}
+                className="py-2 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-1.5 font-sans"
+              >
+                <XCircle size={14} /> Rad etish
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/users', { state: { search: app.phone } })}
+              className={`py-2 px-3 rounded-xl border border-line bg-bg hover:bg-surface text-text font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-1.5 font-sans ${
+                app.status === 'REJECTED' ? 'col-span-2' : ''
+              }`}
+            >
+              <Award size={14} /> Profilni ko&apos;rish
+            </button>
           </div>
         </div>
-      )}
-
-      {/* Image Preview Lightbox */}
-      {previewImage && (
-        <div
-          onClick={() => setPreviewImage(null)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 cursor-pointer animate-in fade-in duration-150"
-        >
-          <div className="max-w-4xl max-h-[85vh] w-full flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
-            <div className="w-full flex items-center justify-between text-white text-xs font-semibold px-2">
-              <span className="truncate">{previewImage.title || 'Hujjat fotosurati'}</span>
-              <div className="flex items-center gap-2">
-                <a
-                  href={previewImage.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-white transition flex items-center gap-1 text-[11px]"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" /> Asl o'lchamda
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setPreviewImage(null)}
-                  className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-white transition"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="relative rounded-2xl overflow-hidden border border-white/20 shadow-2xl bg-black/40 max-h-[80vh] flex items-center justify-center">
-              <img
-                src={previewImage.url}
-                alt={previewImage.title || "Hujjat"}
-                className="max-w-full max-h-[80vh] object-contain"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

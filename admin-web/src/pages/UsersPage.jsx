@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   BadgeCheck,
   Ban,
   Briefcase,
+  Calendar,
   Check,
-  ChevronLeft,
-  ChevronRight,
+  CheckCircle2,
+  Clock,
   Copy,
-  Eye,
+  Download,
+  FilterX,
   HardHat,
   MapPin,
-  MoreHorizontal,
+  MessageSquare,
+  MoreVertical,
   Phone,
   PhoneOff,
   Search,
@@ -20,7 +23,6 @@ import {
   Star,
   Trash2,
   UserCheck,
-  UserPlus,
   Users,
   Wallet,
   X,
@@ -29,54 +31,35 @@ import { api, ApiError } from '../api/client.js';
 import { useAppSettings } from '../settings/AppSettingsContext.jsx';
 import Modal from '../components/Modal';
 import { useToast } from '../components/Toast.jsx';
+import {
+  DataPagination,
+  formatDateTimeUz,
+  formatShortDateUz,
+  InspectorPanel,
+  KpiCard,
+  PageHeader,
+  PillTabs,
+} from '../components/AdminUI.jsx';
+import { exportCsv } from '../utils/exportCsv.js';
 
-const ROLE_LABELS = { WORKER: 'Ishchi', EMPLOYER: 'Ish beruvchi', ADMIN: 'Administrator' };
+const ROLE_LABELS = { WORKER: 'Usta', EMPLOYER: 'Ish beruvchi', ADMIN: 'Admin' };
+const WORK_PREF_LABELS = { PERMANENT: 'Doimiy ish', DAILY: 'Kunlik ish', SPECIALIST: 'Mutaxassis' };
 
-/** One accent per role, used for the pill, the avatar and the tab. */
-const ROLE_STYLE = {
-  WORKER: { pill: 'bg-primary/12 text-primary-text', avatar: 'bg-primary/15 text-primary-text', icon: HardHat },
-  EMPLOYER: { pill: 'bg-warning/14 text-warning', avatar: 'bg-warning/15 text-warning', icon: Briefcase },
-  ADMIN: { pill: 'bg-violet-500/14 text-violet-600', avatar: 'bg-violet-500/15 text-violet-600', icon: ShieldCheck },
+const ROLE_PILL = {
+  WORKER: 'bg-blue-500/12 text-blue-600 dark:text-blue-400',
+  EMPLOYER: 'bg-violet-500/12 text-violet-600 dark:text-violet-400',
+  ADMIN: 'bg-amber-500/12 text-amber-600 dark:text-amber-400',
 };
-
-const ROLE_TABS = [
-  { value: '', label: 'Hammasi' },
-  { value: 'WORKER', label: 'Ishchilar' },
-  { value: 'EMPLOYER', label: 'Ish beruvchilar' },
-  { value: 'ADMIN', label: 'Adminlar' },
-];
-
-const STATUS_OPTIONS = [
-  { value: '', label: 'Barcha holatlar' },
-  { value: 'active', label: 'Faol' },
-  { value: 'blocked', label: 'Bloklangan' },
-  { value: 'unverified', label: 'Telefon tasdiqlanmagan' },
-];
-
-const WORK_PREFERENCE_LABELS = { PERMANENT: 'Doimiy ish', DAILY: 'Kunlik ish', SPECIALIST: 'Mutaxassis' };
-
-const PAGE_SIZE = 20;
 
 const fmt = (n) => Number(n ?? 0).toLocaleString('uz-UZ');
 
-/** "bugun", "kecha", "5 kun oldin", "3 oy oldin". */
-function timeAgo(iso) {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
-  if (days <= 0) return 'bugun';
-  if (days === 1) return 'kecha';
-  if (days < 30) return `${days} kun oldin`;
-  if (days < 365) return `${Math.floor(days / 30)} oy oldin`;
-  return `${Math.floor(days / 365)} yil oldin`;
-}
-
-function initials(user) {
+function initialsOf(user) {
   const parts = (user.fullName || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length) return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
   return user.phone?.slice(-2) ?? '?';
 }
 
-function Avatar({ user, size = 40 }) {
-  const style = ROLE_STYLE[user.role] ?? ROLE_STYLE.WORKER;
+function Avatar({ user, size = 38 }) {
   const [broken, setBroken] = useState(false);
   const box = { width: size, height: size, fontSize: Math.round(size * 0.36) };
   if (user.avatarUrl && !broken) {
@@ -86,67 +69,16 @@ function Avatar({ user, size = 40 }) {
         alt=""
         style={box}
         onError={() => setBroken(true)}
-        className="rounded-full object-cover shrink-0 bg-bg"
+        className="rounded-full object-cover shrink-0 bg-bg border border-line"
       />
     );
   }
   return (
-    <span style={box} className={`rounded-full shrink-0 grid place-items-center font-extrabold ${style.avatar}`}>
-      {initials(user)}
-    </span>
-  );
-}
-
-function RolePill({ role }) {
-  const style = ROLE_STYLE[role] ?? ROLE_STYLE.WORKER;
-  const Icon = style.icon;
-  return (
-    <span className={`inline-flex items-center gap-1 px-2.5 py-[3px] rounded-full text-[11.5px] font-bold ${style.pill}`}>
-      <Icon size={12} strokeWidth={2.5} />
-      {ROLE_LABELS[role] || role}
-    </span>
-  );
-}
-
-function StatusDot({ active }) {
-  return (
-    <span className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold ${active ? 'text-success' : 'text-danger'}`}>
-      <span className={`w-2 h-2 rounded-full ${active ? 'bg-success' : 'bg-danger'}`} />
-      {active ? 'Faol' : 'Bloklangan'}
-    </span>
-  );
-}
-
-/** Small icon flags after the status: phone not confirmed, documents checked, Telegram linked. */
-function Flags({ user }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {!user.verified && (
-        <span title="Telefon raqami tasdiqlanmagan" className="grid place-items-center w-6 h-6 rounded-md bg-warning/14 text-warning">
-          <PhoneOff size={13} />
-        </span>
-      )}
-      {user.workerVerified && (
-        <span title="Hujjatlari tekshirilgan" className="grid place-items-center w-6 h-6 rounded-md bg-success/12 text-success">
-          <BadgeCheck size={13} />
-        </span>
-      )}
-      {user.telegramLinked && (
-        <span title="Telegram botga ulangan" className="grid place-items-center w-6 h-6 rounded-md bg-primary/12 text-primary">
-          <Send size={12} />
-        </span>
-      )}
-    </span>
-  );
-}
-
-function Rating({ user }) {
-  if (!user.ratingCount) return <span className="text-text-secondary text-[12.5px]">—</span>;
-  return (
-    <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold">
-      <Star size={13} className="text-amber-500" fill="currentColor" />
-      {user.ratingAverage?.toFixed(1)}
-      <span className="text-text-secondary font-normal">({user.ratingCount})</span>
+    <span
+      style={box}
+      className="rounded-full shrink-0 grid place-items-center font-extrabold bg-primary/14 text-primary"
+    >
+      {initialsOf(user)}
     </span>
   );
 }
@@ -159,45 +91,22 @@ function CopyPhone({ phone }) {
       title="Nusxa olish"
       onClick={(e) => {
         e.stopPropagation();
-        navigator.clipboard?.writeText(phone).then(() => toast.success('Telefon raqam nusxalandi'), () => {});
+        navigator.clipboard?.writeText(phone).then(() => toast.success('Telefon nusxalandi'), () => {});
       }}
-      className="bg-transparent border-0 p-0.5 rounded cursor-pointer text-text-secondary hover:text-primary"
+      className="bg-transparent border-0 p-1 rounded cursor-pointer text-text-secondary hover:text-primary"
     >
-      <Copy size={12} />
+      <Copy size={13} />
     </button>
   );
 }
 
-function SummaryCard({ icon: Icon, label, value, tone, active, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`shrink-0 min-w-[150px] md:min-w-0 flex md:block items-center gap-3 text-left bg-surface border rounded-[14px] p-3 md:p-4 cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md ${
-        active ? 'border-primary ring-2 ring-primary/20' : 'border-line'
-      }`}
-    >
-      <span className={`grid place-items-center w-9 h-9 shrink-0 rounded-xl md:mb-3 ${tone}`}>
-        <Icon size={18} />
-      </span>
-      <span className="block">
-        <span className="block text-[20px] md:text-[24px] font-extrabold text-text leading-none">{value}</span>
-        <span className="block text-[12.5px] text-text-secondary mt-1 md:mt-1.5 whitespace-nowrap">{label}</span>
-      </span>
-    </button>
-  );
-}
-
-/** The "⋯" menu with the less frequent actions of a row. */
 function RowMenu({ user, walletEnabled, busy, onToggleActive, onToggleVerified, onWallet, onMessage, onDelete }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
   useEffect(() => {
     if (!open) return;
-    const close = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-    };
+    const close = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
     const esc = (e) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', esc);
@@ -208,56 +117,85 @@ function RowMenu({ user, walletEnabled, busy, onToggleActive, onToggleVerified, 
   }, [open]);
 
   if (user.role === 'ADMIN') return null;
-  const item = 'w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-left bg-transparent border-0 rounded-lg cursor-pointer hover:bg-bg disabled:opacity-50';
-  const run = (fn) => () => {
-    setOpen(false);
-    fn(user);
-  };
+  const item =
+    'w-full flex items-center gap-2 px-3 py-2 text-[12.5px] font-medium text-left bg-transparent border-0 rounded-lg cursor-pointer hover:bg-bg disabled:opacity-50 font-sans';
 
   return (
     <div ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
       <button
         type="button"
-        aria-label="Boshqa amallar"
-        aria-expanded={open}
+        aria-label="Amallar"
         onClick={() => setOpen((o) => !o)}
-        className="grid place-items-center w-8 h-8 rounded-lg border border-line bg-surface cursor-pointer text-text-secondary hover:text-text"
+        className="grid place-items-center w-8 h-8 rounded-lg border-0 bg-transparent hover:bg-bg cursor-pointer text-text-secondary hover:text-text"
       >
-        <MoreHorizontal size={16} />
+        <MoreVertical size={16} />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-9 z-20 w-56 bg-surface border border-line rounded-xl shadow-xl p-1.5">
+        <div role="menu" className="absolute right-0 top-9 z-30 w-52 bg-surface border border-line rounded-xl shadow-xl p-1.5">
           {user.role === 'WORKER' && (
-            <button role="menuitem" className={`${item} text-text`} disabled={busy} onClick={run(onToggleVerified)}>
-              <BadgeCheck size={15} className="text-success" />
-              {user.workerVerified ? 'Tasdiqni olib tashlash' : 'Hujjatlarini tasdiqlash'}
+            <button
+              role="menuitem"
+              className={`${item} text-text`}
+              disabled={busy}
+              onClick={() => {
+                setOpen(false);
+                onToggleVerified(user);
+              }}
+            >
+              <BadgeCheck size={15} className="text-emerald-600" />
+              {user.workerVerified ? 'KYC tasdiqni olish' : 'KYC tasdiqlash'}
             </button>
           )}
           {walletEnabled && (
-            <button role="menuitem" className={`${item} text-text`} onClick={run(onWallet)}>
+            <button
+              role="menuitem"
+              className={`${item} text-text`}
+              onClick={() => {
+                setOpen(false);
+                onWallet(user);
+              }}
+            >
               <Wallet size={15} className="text-primary" />
-              Hamyon
+              Hamyon va yulduzlar
             </button>
           )}
           {user.telegramLinked && (
-            <button role="menuitem" className={`${item} text-text`} onClick={run(onMessage)}>
-              <Send size={15} className="text-primary" />
+            <button
+              role="menuitem"
+              className={`${item} text-text`}
+              onClick={() => {
+                setOpen(false);
+                onMessage(user);
+              }}
+            >
+              <Send size={14} className="text-primary" />
               Telegram xabar yuborish
             </button>
           )}
           <div className="h-px bg-line my-1" />
           <button
             role="menuitem"
-            className={`${item} ${user.active ? 'text-danger' : 'text-success'}`}
+            className={`${item} ${user.active ? 'text-danger' : 'text-emerald-600'}`}
             disabled={busy}
-            onClick={run(onToggleActive)}
+            onClick={() => {
+              setOpen(false);
+              onToggleActive(user);
+            }}
           >
             {user.active ? <Ban size={15} /> : <UserCheck size={15} />}
             {user.active ? 'Bloklash' : 'Blokdan chiqarish'}
           </button>
-          <button role="menuitem" className={`${item} text-danger`} disabled={busy} onClick={run(onDelete)}>
+          <button
+            role="menuitem"
+            className={`${item} text-danger`}
+            disabled={busy}
+            onClick={() => {
+              setOpen(false);
+              onDelete(user);
+            }}
+          >
             <Trash2 size={15} />
-            O'chirish
+            O&apos;chirish
           </button>
         </div>
       )}
@@ -265,34 +203,45 @@ function RowMenu({ user, walletEnabled, busy, onToggleActive, onToggleVerified, 
   );
 }
 
-function SkeletonRows() {
-  return Array.from({ length: 6 }, (_, i) => (
-    <div key={i} className="flex items-center gap-3 px-4 py-3.5 border-b border-line last:border-b-0 animate-pulse">
-      <span className="w-10 h-10 rounded-full bg-line" />
-      <span className="flex-1 space-y-2">
-        <span className="block h-3 w-40 rounded bg-line" />
-        <span className="block h-2.5 w-28 rounded bg-line" />
-      </span>
-      <span className="hidden md:block h-5 w-20 rounded-full bg-line" />
-      <span className="hidden md:block h-3 w-24 rounded bg-line" />
-    </div>
-  ));
-}
-
 export default function UsersPage() {
   const toast = useToast();
   const { walletEnabled } = useAppSettings();
   const location = useLocation();
-  // Dashboard stat cards & Global Search link here with an optional pre-filter in router state.
-  const [role, setRole] = useState(location.state?.role || '');
-  const [status, setStatus] = useState(location.state?.status || '');
+
+  const [tab, setTab] = useState(() => {
+    if (location.state?.status === 'blocked') return 'BLOCKED';
+    if (location.state?.role === 'WORKER' && location.state?.status === 'unverified') return 'KYC_PENDING';
+    if (location.state?.role) return location.state.role;
+    return 'ALL';
+  });
+  const [statusFilter, setStatusFilter] = useState(location.state?.status || '');
+  const [kycFilter, setKycFilter] = useState('');
+  const [regionId, setRegionId] = useState('');
   const [searchInput, setSearchInput] = useState(location.state?.search || '');
   const [search, setSearch] = useState(location.state?.search || '');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [regions, setRegions] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [walletUser, setWalletUser] = useState(null);
+  const [messageUser, setMessageUser] = useState(null);
+  const [confirmBlock, setConfirmBlock] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(null);
 
   useEffect(() => {
     if (location.state) {
-      if (location.state.role !== undefined) setRole(location.state.role || '');
-      if (location.state.status !== undefined) setStatus(location.state.status || '');
+      if (location.state.status === 'blocked') setTab('BLOCKED');
+      else if (location.state.role === 'WORKER' && location.state.status === 'unverified') {
+        setTab('KYC_PENDING');
+        setStatusFilter('');
+      } else if (location.state.role !== undefined) setTab(location.state.role || 'ALL');
       if (location.state.search !== undefined) {
         setSearchInput(location.state.search || '');
         setSearch(location.state.search || '');
@@ -300,28 +249,21 @@ export default function UsersPage() {
       setPage(0);
     }
   }, [location.state]);
-  const [page, setPage] = useState(0);
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState(null);
-  const [error, setError] = useState(null);
-  const [busyId, setBusyId] = useState(null);
-  const [walletUser, setWalletUser] = useState(null);
-  const [detailUser, setDetailUser] = useState(null);
-  const [messageUser, setMessageUser] = useState(null);
-  const [confirmBlock, setConfirmBlock] = useState(null);
-  const [deletingUser, setDeletingUser] = useState(null);
+
+  useEffect(() => {
+    api.get('/api/regions').then(setRegions).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => {
       setSearch(searchInput.trim());
       setPage(0);
-    }, 350);
+    }, 300);
     return () => clearTimeout(t);
   }, [searchInput]);
 
   const loadStats = useCallback(() => {
-    api.get('/api/admin/stats').then(setStats).catch(() => {});
+    api.get('/api/admin/stats', { days: 30 }).then(setStats).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -331,32 +273,60 @@ export default function UsersPage() {
   const load = useCallback(() => {
     setError(null);
     setLoading(true);
+    const derivedRole =
+      tab === 'WORKER' || tab === 'EMPLOYER' || tab === 'KYC_PENDING' ? (tab === 'KYC_PENDING' ? 'WORKER' : tab) : undefined;
+    const derivedActive =
+      tab === 'BLOCKED' ? false : statusFilter === 'active' ? true : statusFilter === 'blocked' ? false : undefined;
+    const derivedVerified = statusFilter === 'unverified' ? false : undefined;
+    const derivedKyc =
+      tab === 'KYC_PENDING'
+        ? false
+        : kycFilter === 'verified'
+          ? true
+          : kycFilter === 'pending'
+            ? false
+            : undefined;
+
     api
       .get('/api/admin/users', {
-        role: role || undefined,
-        active: status === 'active' ? true : status === 'blocked' ? false : undefined,
-        verified: status === 'unverified' ? false : undefined,
+        role: derivedRole,
+        active: derivedActive,
+        verified: derivedVerified,
+        workerVerified: derivedKyc,
+        regionId: regionId || undefined,
         search: search || undefined,
         page,
-        size: PAGE_SIZE,
+        size: pageSize,
         sort: 'id,desc',
       })
-      .then((d) => {
-        setData(d);
-        // Keep an open detail panel in step with the refreshed row.
-        setDetailUser((cur) => (cur ? d.content.find((u) => u.id === cur.id) ?? cur : cur));
+      .then((res) => {
+        setData(res);
+        setSelectedUser((cur) => {
+          if (cur) {
+            const refreshed = res.content.find((u) => u.id === cur.id);
+            if (refreshed) return refreshed;
+          }
+          if (typeof window !== 'undefined' && window.innerWidth >= 1280 && !cur) {
+            return res.content.find((u) => u.role !== 'ADMIN') || res.content[0] || null;
+          }
+          return cur;
+        });
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Yuklab bo'lmadi"))
       .finally(() => setLoading(false));
-  }, [role, status, search, page]);
+  }, [tab, statusFilter, kycFilter, regionId, search, page, pageSize]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  function applyFilter(nextRole, nextStatus) {
-    setRole(nextRole);
-    setStatus(nextStatus);
+  function clearFilters() {
+    setTab('ALL');
+    setStatusFilter('');
+    setKycFilter('');
+    setRegionId('');
+    setSearchInput('');
+    setSearch('');
     setPage(0);
   }
 
@@ -364,7 +334,7 @@ export default function UsersPage() {
     setBusyId(user.id);
     try {
       await api.patch(`/api/admin/users/${user.id}/active`, { active });
-      toast.success(active ? 'Foydalanuvchi blokdan chiqarildi' : 'Foydalanuvchi bloklandi');
+      toast.success(active ? 'Foydalanuvchi faollashtirildi' : 'Foydalanuvchi bloklandi');
       load();
       loadStats();
     } catch (e) {
@@ -379,13 +349,13 @@ export default function UsersPage() {
     else setActive(user, true);
   }
 
-  /** The documents-checked badge — deliberately separate from phone verification. */
   async function toggleWorkerVerified(user) {
     setBusyId(user.id);
     try {
       await api.patch(`/api/admin/users/${user.id}/verified?verified=${!user.workerVerified}`);
-      toast.success(user.workerVerified ? 'Tasdiq olib tashlandi' : 'Ishchi tasdiqlandi');
+      toast.success(user.workerVerified ? 'KYC tasdiq bekor qilindi' : 'Usta (KYC) tasdiqlandi');
       load();
+      loadStats();
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "Amalni bajarib bo'lmadi");
     } finally {
@@ -393,283 +363,416 @@ export default function UsersPage() {
     }
   }
 
-  const hasFilters = role || status || searchInput;
-  const total = data?.totalElements ?? 0;
-  const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
-  const to = Math.min(total, (page + 1) * PAGE_SIZE);
+  function handleExportExcel() {
+    if (!data?.content?.length) {
+      toast.error("Eksport qilish uchun ma'lumot yo'q");
+      return;
+    }
+    exportCsv(
+      'ishchi-foydalanuvchilar.csv',
+      ['ID', 'Ism-familiya', 'Rol', 'Telefon', 'Hudud', 'KYC', 'Holat', "Ro'yxat sanasi"],
+      data.content.map((u) => [
+        u.id,
+        u.fullName || '',
+        ROLE_LABELS[u.role] || u.role,
+        u.phone,
+        [u.regionName, u.districtName].filter(Boolean).join(', '),
+        u.workerVerified ? 'Tasdiqlangan' : u.role === 'WORKER' ? 'Tekshiruvda' : '—',
+        u.active ? 'Faol' : 'Bloklangan',
+        formatShortDateUz(u.createdAt),
+      ])
+    );
+    toast.success('Excel (CSV) fayl yuklab olindi');
+  }
 
-  const actions = {
-    walletEnabled,
-    onToggleActive: toggleActive,
-    onToggleVerified: toggleWorkerVerified,
-    onWallet: setWalletUser,
-    onMessage: setMessageUser,
-    onDelete: setDeletingUser,
-  };
+  const verifiedWorkers = Math.max(0, (stats?.totalWorkers || 0) - (stats?.unverifiedWorkers || 0));
+  const verifiedPct =
+    stats?.totalWorkers > 0 ? ((verifiedWorkers / stats.totalWorkers) * 100).toFixed(1) : '0.0';
+  const hasFilters = tab !== 'ALL' || statusFilter || kycFilter || regionId || searchInput;
 
   return (
-    <div className="max-w-[1200px]">
-      <div className="mb-5">
-        <h1 className="mb-1">Foydalanuvchilar</h1>
-        <p className="m-0 text-[13.5px] text-text-secondary">Ilovadagi ishchi va ish beruvchilar — qidiring, tekshiring, kerak bo'lsa bloklang.</p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Foydalanuvchilar"
+        subtitle="Platforma foydalanuvchilarini boshqarish, tekshirish va nazorat qilish"
+        actions={
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="btn bg-surface border border-line text-text hover:bg-bg inline-flex items-center gap-1.5"
+          >
+            <Download size={15} /> Excel
+          </button>
+        }
+      />
 
-      <div className="flex md:grid md:grid-cols-5 gap-3 mb-5 overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 pb-1 md:pb-0">
-        <SummaryCard
+      {/* Top KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <KpiCard
           icon={Users}
-          label="Jami"
-          value={stats ? fmt(stats.totalUsers) : '…'}
-          tone="bg-primary/12 text-primary"
-          active={!role && !status}
-          onClick={() => applyFilter('', '')}
+          tone="blue"
+          label="Jami foydalanuvchilar"
+          value={stats ? fmt(stats.totalUsers) : '—'}
+          active={tab === 'ALL'}
+          onClick={() => {
+            setTab('ALL');
+            setPage(0);
+          }}
+          sub={
+            stats && (
+              <span className="text-emerald-600 dark:text-emerald-400">
+                +{stats.usersGrowthPct}% · bugun +{stats.newUsersToday}
+              </span>
+            )
+          }
         />
-        <SummaryCard
+        <KpiCard
           icon={HardHat}
-          label="Ishchilar"
-          value={stats ? fmt(stats.totalWorkers) : '…'}
-          tone="bg-primary/12 text-primary"
-          active={role === 'WORKER' && !status}
-          onClick={() => applyFilter('WORKER', '')}
+          tone="amber"
+          label="Ustalar"
+          value={stats ? fmt(stats.totalWorkers) : '—'}
+          active={tab === 'WORKER'}
+          onClick={() => {
+            setTab('WORKER');
+            setPage(0);
+          }}
+          sub={
+            stats && (
+              <span className="text-emerald-600 dark:text-emerald-400">
+                +{stats.workersGrowthPct}% · faol {fmt(stats.activeWorkers)}
+              </span>
+            )
+          }
         />
-        <SummaryCard
+        <KpiCard
           icon={Briefcase}
+          tone="indigo"
           label="Ish beruvchilar"
-          value={stats ? fmt(stats.totalEmployers) : '…'}
-          tone="bg-warning/14 text-warning"
-          active={role === 'EMPLOYER' && !status}
-          onClick={() => applyFilter('EMPLOYER', '')}
+          value={stats ? fmt(stats.totalEmployers) : '—'}
+          active={tab === 'EMPLOYER'}
+          onClick={() => {
+            setTab('EMPLOYER');
+            setPage(0);
+          }}
+          sub={<span className="text-text-secondary">Buyurtma joylovchilar</span>}
         />
-        <SummaryCard
-          icon={Ban}
-          label="Bloklangan"
-          value={stats ? fmt(stats.blockedUsers) : '…'}
-          tone="bg-danger/12 text-danger"
-          active={status === 'blocked'}
-          onClick={() => applyFilter('', 'blocked')}
-        />
-        <SummaryCard
-          icon={UserPlus}
-          label="Bugun qo'shilgan"
-          value={stats ? fmt(stats.newUsersToday) : '…'}
-          tone="bg-success/12 text-success"
-          active={false}
-          onClick={() => applyFilter('', '')}
+        <KpiCard
+          icon={ShieldCheck}
+          tone="emerald"
+          label="Tasdiqlangan (KYC)"
+          value={stats ? fmt(verifiedWorkers) : '—'}
+          active={kycFilter === 'verified'}
+          onClick={() => {
+            setTab('WORKER');
+            setKycFilter((v) => (v === 'verified' ? '' : 'verified'));
+            setPage(0);
+          }}
+          sub={
+            <span className="text-emerald-600 dark:text-emerald-400">
+              {verifiedPct}% tasdiqlangan
+            </span>
+          }
         />
       </div>
 
-      <div className="bg-surface border border-line rounded-[14px] overflow-hidden">
-        <div className="flex flex-wrap items-center gap-3 p-3.5 border-b border-line">
-          <div role="tablist" className="flex max-w-full overflow-x-auto p-1 rounded-xl bg-bg border border-line">
-            {ROLE_TABS.map((t) => (
-              <button
-                key={t.value}
-                role="tab"
-                aria-selected={role === t.value}
-                onClick={() => applyFilter(t.value, status)}
-                className={`shrink-0 whitespace-nowrap border-0 px-3.5 py-1.5 rounded-lg text-[13px] font-semibold cursor-pointer ${
-                  role === t.value ? 'bg-surface text-primary-text shadow-sm' : 'bg-transparent text-text-secondary hover:text-text'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative flex-1 min-w-[220px]">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary pointer-events-none" />
-            <input
-              type="text"
-              className="input w-full !pl-9 !pr-8"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Ism yoki telefon raqami..."
-            />
-            {searchInput && (
-              <button
-                type="button"
-                aria-label="Tozalash"
-                onClick={() => setSearchInput('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 grid place-items-center w-6 h-6 bg-transparent border-0 cursor-pointer text-text-secondary"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          <select className="select w-full sm:w-auto" value={status} onChange={(e) => applyFilter(role, e.target.value)}>
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s.value} value={s.value}>{s.label}</option>
-            ))}
-          </select>
-
-          {hasFilters && (
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => {
-                setSearchInput('');
-                applyFilter('', '');
+      {/* Main Split Workspace: Table + Right Inspector */}
+      <div className="flex items-start gap-4">
+        <div className="flex-1 min-w-0 space-y-3">
+          {/* Tabs + Filters */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <PillTabs
+              value={tab}
+              onChange={(val) => {
+                setTab(val);
+                setPage(0);
               }}
-            >
-              Filtrlarni tozalash
-            </button>
-          )}
-        </div>
+              tabs={[
+                { value: 'ALL', label: 'Barchasi', count: stats?.totalUsers },
+                { value: 'WORKER', label: 'Ustalar', count: stats?.totalWorkers },
+                { value: 'EMPLOYER', label: 'Ish beruvchilar', count: stats?.totalEmployers },
+                { value: 'KYC_PENDING', label: 'KYC kutilmoqda', count: stats?.unverifiedWorkers },
+                { value: 'BLOCKED', label: 'Bloklangan', count: stats?.blockedUsers },
+              ]}
+            />
+          </div>
 
-        {error && <div className="error-text !m-3.5">{error}</div>}
+          <div className="card !p-0 overflow-hidden">
+            {/* Compact Filter Toolbar */}
+            <div className="flex flex-wrap items-center gap-2 p-3 border-b border-line bg-bg/40">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" />
+                <input
+                  type="text"
+                  className="input w-full !pl-9 !py-1.5 text-[13px]"
+                  placeholder="Ism, telefon raqam yoki ID..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                />
+              </div>
 
-        {/* Column titles, on wide screens only; rows stack into cards on phones. */}
-        <div className="hidden lg:grid grid-cols-[minmax(240px,2.2fr)_130px_minmax(140px,1.3fr)_150px_90px_130px_96px] gap-3 px-4 py-2.5 text-[11.5px] uppercase tracking-[0.4px] font-semibold text-text-secondary border-b border-line bg-bg/60">
-          <span>Foydalanuvchi</span>
-          <span>Rol</span>
-          <span>Hudud</span>
-          <span>Holat</span>
-          <span>Reyting</span>
-          <span>Qo'shilgan</span>
-          <span className="text-right">Amallar</span>
-        </div>
-
-        {loading && !data ? (
-          <SkeletonRows />
-        ) : (
-          <div className={loading ? 'opacity-60 transition-opacity' : ''}>
-            {data?.content.map((u) => (
-              <div
-                key={u.id}
-                onClick={() => u.role !== 'ADMIN' && setDetailUser(u)}
-                className={`grid grid-cols-[1fr_auto] lg:grid-cols-[minmax(240px,2.2fr)_130px_minmax(140px,1.3fr)_150px_90px_130px_96px] gap-x-3 gap-y-2 items-center px-4 py-3 border-b border-line last:border-b-0 ${
-                  u.role !== 'ADMIN' ? 'cursor-pointer hover:bg-bg/70' : ''
-                } ${!u.active ? 'bg-danger/[0.03]' : ''}`}
+              <select
+                className="select !py-1.5 text-[12.5px] max-w-full"
+                value={regionId}
+                onChange={(e) => {
+                  setRegionId(e.target.value);
+                  setPage(0);
+                }}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Avatar user={u} />
-                  <div className="min-w-0">
-                    <div className="font-semibold text-[14px] truncate">{u.fullName || 'Ism kiritilmagan'}</div>
-                    <div className="flex items-center gap-1 text-[12.5px] text-text-secondary">
-                      <span className="tabular-nums">{u.phone}</span>
-                      <CopyPhone phone={u.phone} />
-                      <span className="lg:hidden">· #{u.id}</span>
+                <option value="">Viloyat (barchasi)</option>
+                {regions.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="select !py-1.5 text-[12.5px]"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <option value="">Holat</option>
+                <option value="active">Faol</option>
+                <option value="blocked">Bloklangan</option>
+                <option value="unverified">Telefon tasdiqlanmagan</option>
+              </select>
+
+              <select
+                className="select !py-1.5 text-[12.5px]"
+                value={kycFilter}
+                onChange={(e) => {
+                  setKycFilter(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <option value="">Tasdiqlash (KYC)</option>
+                <option value="verified">Tasdiqlangan</option>
+                <option value="pending">Tekshiruvda</option>
+              </select>
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="btn bg-surface border border-line text-primary hover:bg-bg inline-flex items-center gap-1 !py-1.5 text-[12.5px]"
+                >
+                  <FilterX size={14} /> Filtrlarni tozalash
+                </button>
+              )}
+            </div>
+
+            {error && <div className="error-text !m-3.5">{error}</div>}
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full border-collapse text-[13px]">
+                <thead>
+                  <tr className="bg-bg/50 border-b border-line">
+                    <th className="py-2.5 px-3 text-left text-[11px] font-bold text-text-secondary">Foydalanuvchi</th>
+                    <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Rol</th>
+                    <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Telefon</th>
+                    <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Hudud</th>
+                    <th className="py-2.5 px-2 text-center text-[11px] font-bold text-text-secondary">KYC</th>
+                    <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Holat</th>
+                    <th className="py-2.5 px-2.5 text-left text-[11px] font-bold text-text-secondary">Ro&apos;yxat sanasi</th>
+                    <th className="py-2.5 px-2 text-right text-[11px] font-bold text-text-secondary">Amallar</th>
+                  </tr>
+                </thead>
+                <tbody className={loading ? 'opacity-60' : ''}>
+                  {data?.content?.map((u) => {
+                    const isSelected = selectedUser?.id === u.id;
+                    return (
+                      <tr
+                        key={u.id}
+                        onClick={() => u.role !== 'ADMIN' && setSelectedUser(u)}
+                        className={[
+                          'border-b border-line last:border-b-0 transition-colors',
+                          u.role !== 'ADMIN' ? 'cursor-pointer hover:bg-primary/[0.04]' : '',
+                          isSelected ? 'bg-primary/[0.07]' : '',
+                        ].join(' ')}
+                      >
+                        <td className="py-2.5 px-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Avatar user={u} size={36} />
+                            <div className="min-w-0">
+                              <div className="font-bold text-text truncate max-w-[180px]">
+                                {u.fullName || 'Ism kiritilmagan'}
+                              </div>
+                              <div className="text-[11px] text-text-secondary tabular-nums">ID: #{u.id}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2.5">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              ROLE_PILL[u.role] || ROLE_PILL.WORKER
+                            }`}
+                          >
+                            {u.role === 'WORKER' ? <HardHat size={11} /> : <Briefcase size={11} />}
+                            {ROLE_LABELS[u.role] || u.role}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 font-medium tabular-nums text-text">
+                            {u.phone}
+                            <CopyPhone phone={u.phone} />
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2.5 text-text-secondary max-w-[130px] truncate">
+                          {u.regionName || '—'}
+                        </td>
+                        <td className="py-2.5 px-2 text-center">
+                          {u.workerVerified ? (
+                            <span title="Tasdiqlangan" className="inline-flex text-emerald-600">
+                              <CheckCircle2 size={17} />
+                            </span>
+                          ) : u.role === 'WORKER' ? (
+                            <span title="Tekshiruvda" className="inline-flex text-amber-500">
+                              <Clock size={17} />
+                            </span>
+                          ) : (
+                            <span className="text-text-secondary">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2.5">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              u.active
+                                ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                                : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${u.active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                            {u.active ? 'Faol' : 'Bloklangan'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2.5 text-text-secondary whitespace-nowrap tabular-nums">
+                          {formatShortDateUz(u.createdAt)}
+                        </td>
+                        <td className="py-2.5 px-2 text-right">
+                          <RowMenu
+                            user={u}
+                            walletEnabled={walletEnabled}
+                            busy={busyId === u.id}
+                            onToggleActive={toggleActive}
+                            onToggleVerified={toggleWorkerVerified}
+                            onWallet={setWalletUser}
+                            onMessage={setMessageUser}
+                            onDelete={setDeletingUser}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Card List (< 768px) */}
+            <div className="md:hidden divide-y divide-line">
+              {data?.content?.map((u) => (
+                <div
+                  key={u.id}
+                  onClick={() => u.role !== 'ADMIN' && setSelectedUser(u)}
+                  className="p-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-bg/60"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar user={u} size={40} />
+                    <div className="min-w-0">
+                      <div className="font-bold text-[13.5px] text-text truncate">
+                        {u.fullName || u.phone} <span className="text-[11px] text-text-secondary font-normal">#{u.id}</span>
+                      </div>
+                      <div className="text-[12px] text-text-secondary tabular-nums truncate">
+                        {u.phone} {u.regionName ? `· ${u.regionName}` : ''}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${ROLE_PILL[u.role]}`}>
+                          {ROLE_LABELS[u.role] || u.role}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                            u.active ? 'bg-emerald-500/12 text-emerald-600' : 'bg-rose-500/12 text-rose-600'
+                          }`}
+                        >
+                          {u.active ? 'Faol' : 'Bloklangan'}
+                        </span>
+                      </div>
                     </div>
                   </div>
+                  <RowMenu
+                    user={u}
+                    walletEnabled={walletEnabled}
+                    busy={busyId === u.id}
+                    onToggleActive={toggleActive}
+                    onToggleVerified={toggleWorkerVerified}
+                    onWallet={setWalletUser}
+                    onMessage={setMessageUser}
+                    onDelete={setDeletingUser}
+                  />
                 </div>
+              ))}
+            </div>
 
-                <div className="flex items-center justify-end gap-2 lg:hidden">
-                  <RowMenu user={u} busy={busyId === u.id} {...actions} />
-                </div>
-
-                <div className="col-span-2 lg:col-span-1 flex flex-wrap items-center gap-2 lg:block">
-                  <RolePill role={u.role} />
-                  <span className="lg:hidden"><StatusDot active={u.active} /></span>
-                  <span className="lg:hidden"><Flags user={u} /></span>
-                </div>
-
-                <div className="hidden lg:flex items-center gap-1 text-[13px] text-text-secondary min-w-0">
-                  {u.regionName ? (
-                    <>
-                      <MapPin size={13} className="shrink-0" />
-                      <span className="truncate" title={[u.regionName, u.districtName].filter(Boolean).join(', ')}>
-                        {u.regionName}
-                        {u.districtName && <span className="text-text-secondary/80">, {u.districtName}</span>}
-                      </span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </div>
-
-                <div className="hidden lg:flex items-center gap-2">
-                  <StatusDot active={u.active} />
-                  <Flags user={u} />
-                </div>
-
-                <div className="hidden lg:block"><Rating user={u} /></div>
-
-                <div className="hidden lg:block text-[13px]">
-                  <div>{new Date(u.createdAt).toLocaleDateString('uz-UZ')}</div>
-                  <div className="text-[11.5px] text-text-secondary">{timeAgo(u.createdAt)}</div>
-                </div>
-
-                <div className="hidden lg:flex items-center justify-end gap-1.5">
-                  {u.role !== 'ADMIN' && (
-                    <button
-                      type="button"
-                      title="Batafsil"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDetailUser(u);
-                      }}
-                      className="grid place-items-center w-8 h-8 rounded-lg border border-line bg-surface cursor-pointer text-text-secondary hover:text-primary"
-                    >
-                      <Eye size={16} />
-                    </button>
-                  )}
-                  <RowMenu user={u} busy={busyId === u.id} {...actions} />
-                </div>
-              </div>
-            ))}
-            {data && data.content.length === 0 && (
-              <div className="empty-state">
-                <Users size={36} className="mx-auto mb-2 opacity-40" />
-                <div className="font-semibold text-text">Foydalanuvchilar topilmadi</div>
-                <div className="text-[13px] mt-1">Qidiruv so'zini yoki filtrlarni o'zgartirib ko'ring.</div>
-              </div>
+            {data && data.content.length === 0 && !loading && (
+              <div className="empty-state">Mos foydalanuvchi topilmadi</div>
             )}
-          </div>
-        )}
 
-        {data && total > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-line">
-            <span className="text-[13px] text-text-secondary">
-              {fmt(from)}–{fmt(to)} / {fmt(total)} ta
-            </span>
-            {data.totalPages > 1 && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  className="btn btn-outline inline-flex items-center gap-1"
-                  disabled={page === 0}
-                  onClick={() => setPage((p) => p - 1)}
-                >
-                  <ChevronLeft size={15} /> Oldingi
-                </button>
-                <span className="text-[13px] px-2 tabular-nums">
-                  {page + 1} / {data.totalPages}
-                </span>
-                <button
-                  className="btn btn-outline inline-flex items-center gap-1"
-                  disabled={data.last}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  Keyingi <ChevronRight size={15} />
-                </button>
-              </div>
-            )}
+            <DataPagination
+              page={page}
+              pageSize={pageSize}
+              totalElements={data?.totalElements ?? 0}
+              totalPages={data?.totalPages ?? 1}
+              onPageChange={setPage}
+              onPageSizeChange={(s) => {
+                setPageSize(s);
+                setPage(0);
+              }}
+            />
           </div>
-        )}
+        </div>
+
+        {/* Right Split Inspector */}
+        <InspectorPanel
+          open={Boolean(selectedUser)}
+          onClose={() => setSelectedUser(null)}
+          title={selectedUser?.fullName || selectedUser?.phone}
+        >
+          {selectedUser && (
+            <UserInspector
+              user={selectedUser}
+              busy={busyId === selectedUser.id}
+              walletEnabled={walletEnabled}
+              onClose={() => setSelectedUser(null)}
+              onToggleActive={toggleActive}
+              onToggleVerified={toggleWorkerVerified}
+              onWallet={setWalletUser}
+              onMessage={setMessageUser}
+              onDelete={setDeletingUser}
+            />
+          )}
+        </InspectorPanel>
       </div>
 
-      {detailUser && (
-        <UserDrawer
-          user={detailUser}
-          busy={busyId === detailUser.id}
-          onClose={() => setDetailUser(null)}
-          {...actions}
-        />
-      )}
+      {/* Confirmation & Action Modals */}
       {confirmBlock && (
         <Modal title="Foydalanuvchini bloklash" onClose={() => setConfirmBlock(null)}>
-          <p className="mt-0 text-[14px]">
-            <strong>{confirmBlock.fullName || confirmBlock.phone}</strong> bloklansa, ilovaga kira olmaydi va e'lonlari
-            ko'rinmay qoladi. Keyinroq blokdan chiqarish mumkin.
+          <p className="mt-0 mb-5 text-[14px]">
+            <strong>{confirmBlock.fullName || confirmBlock.phone}</strong> bloklangach ilovadan foydalana olmaydi. Davom etasizmi?
           </p>
           <div className="modal-actions">
-            <button type="button" className="btn btn-outline" onClick={() => setConfirmBlock(null)}>Bekor qilish</button>
+            <button type="button" className="btn btn-outline" onClick={() => setConfirmBlock(null)}>
+              Bekor qilish
+            </button>
             <button
               type="button"
               className="btn bg-danger text-white"
               onClick={() => {
-                const u = confirmBlock;
+                const target = confirmBlock;
                 setConfirmBlock(null);
-                setActive(u, false);
+                setActive(target, false);
               }}
             >
               Bloklash
@@ -677,6 +780,7 @@ export default function UsersPage() {
           </div>
         </Modal>
       )}
+
       {deletingUser && (
         <DeleteUserModal
           user={deletingUser}
@@ -685,201 +789,333 @@ export default function UsersPage() {
           onDeleted={() => {
             const gone = deletingUser;
             setDeletingUser(null);
-            setDetailUser((cur) => (cur && cur.id === gone.id ? null : cur));
-            // Deleting the only row on a later page would otherwise leave that page empty.
+            setSelectedUser((cur) => (cur && cur.id === gone.id ? null : cur));
             if (data && data.content.length === 1 && page > 0) setPage((p) => p - 1);
             else load();
             loadStats();
           }}
         />
       )}
+
       {walletUser && <WalletModal user={walletUser} onClose={() => setWalletUser(null)} />}
       {messageUser && <SendMessageModal user={messageUser} onClose={() => setMessageUser(null)} />}
     </div>
   );
 }
 
-/** The selected user's full profile, sliding in from the right. */
-function UserDrawer({ user, busy, onClose, walletEnabled, onToggleActive, onToggleVerified, onWallet, onMessage, onDelete }) {
+function UserInspector({
+  user,
+  busy,
+  onClose,
+  onToggleActive,
+  onToggleVerified,
+  onWallet,
+  onMessage,
+  onDelete,
+}) {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState('asosiy'); // asosiy | buyurtmalar | moliya | faollik
   const [profile, setProfile] = useState(null);
+  const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
-  const panelRef = useRef(null);
 
   useEffect(() => {
     setProfile(null);
+    setSummary(null);
     setError(null);
-    api
-      .get(`/api/admin/users/${user.id}/profile`)
-      .then(setProfile)
-      .catch((e) => setError(e instanceof ApiError ? e.message : "Yuklab bo'lmadi"));
+    Promise.all([
+      api.get(`/api/admin/users/${user.id}/profile`).catch((e) => {
+        setError(e instanceof ApiError ? e.message : "Profilni yuklab bo'lmadi");
+        return null;
+      }),
+      api.get(`/api/admin/users/${user.id}/summary`).catch(() => null),
+    ]).then(([p, s]) => {
+      setProfile(p);
+      setSummary(s);
+    });
   }, [user.id]);
 
-  useEffect(() => {
-    const previous = document.activeElement;
-    panelRef.current?.focus();
-    const esc = (e) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('keydown', esc);
-      previous?.focus?.();
-    };
-  }, [onClose]);
-
-  const action = 'inline-flex items-center justify-center gap-1.5 flex-1 min-w-[120px] px-3 py-2 rounded-xl border text-[12.5px] font-semibold cursor-pointer disabled:opacity-50';
+  const orderMetric = user.role === 'WORKER' ? (summary?.applicationsCount ?? 0) : (summary?.jobsCount ?? 0);
 
   return (
-    <div className="fixed inset-0 z-[90] flex justify-end" role="dialog" aria-modal="true" aria-label="Foydalanuvchi profili">
-      <div className="absolute inset-0 bg-black/35" onClick={onClose} />
-      <aside
-        ref={panelRef}
-        tabIndex={-1}
-        className="relative h-full w-full max-w-[460px] bg-surface shadow-2xl overflow-y-auto outline-none"
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-3.5 bg-surface border-b border-line">
-          <span className="font-bold">Foydalanuvchi #{user.id}</span>
-          <button type="button" aria-label="Yopish" onClick={onClose} className="grid place-items-center w-8 h-8 rounded-lg bg-transparent border border-line cursor-pointer">
-            <X size={16} />
-          </button>
-        </div>
+    <div className="flex flex-col">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
+        <span className="text-[11.5px] font-bold uppercase tracking-wider text-text-secondary">
+          Profil tafsilotlari
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Yopish"
+          className="w-7 h-7 rounded-lg bg-bg border-0 text-text-secondary hover:text-text cursor-pointer grid place-items-center"
+        >
+          <X size={15} />
+        </button>
+      </div>
 
-        <div className="px-5 pt-5 pb-4 flex items-start gap-4">
-          <Avatar user={{ ...user, avatarUrl: profile?.avatarUrl ?? user.avatarUrl }} size={64} />
-          <div className="min-w-0">
-            <div className="text-[18px] font-extrabold leading-tight">{user.fullName || 'Ism kiritilmagan'}</div>
-            <div className="flex flex-wrap items-center gap-2 mt-2">
-              <RolePill role={user.role} />
-              <StatusDot active={user.active} />
-              {user.workerVerified && (
-                <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-success">
-                  <BadgeCheck size={14} /> Tasdiqlangan
+      {/* User Identity */}
+      <div className="px-4 pb-3 flex items-center gap-3">
+        <Avatar user={{ ...user, avatarUrl: profile?.avatarUrl ?? user.avatarUrl }} size={54} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="font-extrabold text-[15.5px] text-text truncate">
+              {user.fullName || 'Ism kiritilmagan'}
+            </span>
+            {user.workerVerified && <BadgeCheck size={16} className="text-[#2563EB] shrink-0" />}
+          </div>
+          <div className="text-[12px] text-text-secondary tabular-nums">ID: #{user.id}</div>
+          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+            <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${ROLE_PILL[user.role]}`}>
+              {ROLE_LABELS[user.role] || user.role}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                user.active ? 'bg-emerald-500/12 text-emerald-600' : 'bg-rose-500/12 text-rose-600'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${user.active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+              {user.active ? 'Faol' : 'Bloklangan'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Inspector Tabs */}
+      <div className="flex border-b border-line px-4 gap-4 overflow-x-auto">
+        {[
+          { key: 'asosiy', label: 'Asosiy' },
+          { key: 'buyurtmalar', label: 'Buyurtmalar' },
+          { key: 'moliya', label: 'Moliya' },
+          { key: 'faollik', label: 'Faollik' },
+        ].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={[
+              'py-2 text-[12.5px] font-bold bg-transparent border-0 border-b-2 cursor-pointer whitespace-nowrap font-sans transition-colors',
+              tab === t.key
+                ? 'border-[#2563EB] text-[#2563EB]'
+                : 'border-transparent text-text-secondary hover:text-text',
+            ].join(' ')}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {error && <div className="error-text !m-4">{error}</div>}
+
+      <div className="p-4 space-y-3.5">
+        {tab === 'asosiy' && (
+          <>
+            <div className="space-y-2.5 text-[13px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-text font-semibold tabular-nums">
+                  <Phone size={14} className="text-text-secondary" />
+                  {user.phone}
                 </span>
-              )}
+                <CopyPhone phone={user.phone} />
+              </div>
+              <div className="flex items-center gap-2 text-text-secondary">
+                <MapPin size={14} className="shrink-0" />
+                <span className="truncate">
+                  {[profile?.regionName || user.regionName, profile?.districtName || user.districtName]
+                    .filter(Boolean)
+                    .join(', ') || 'Hudud kiritilmagan'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-text-secondary">
+                <Calendar size={14} className="shrink-0" />
+                <span>Ro&apos;yxatdan o&apos;tgan: {formatShortDateUz(user.createdAt)}</span>
+              </div>
             </div>
-            <div className="flex items-center gap-2 mt-2 text-[13.5px]">
-              <a href={`tel:${user.phone}`} className="inline-flex items-center gap-1 no-underline text-primary-text font-semibold">
-                <Phone size={14} /> {user.phone}
-              </a>
-              <CopyPhone phone={user.phone} />
-            </div>
-          </div>
-        </div>
 
-        <div className="px-5 pb-4 flex flex-wrap gap-2">
-          {user.role === 'WORKER' && (
-            <button type="button" disabled={busy} onClick={() => onToggleVerified(user)} className={`${action} bg-success/10 border-success/30 text-success`}>
-              <BadgeCheck size={15} /> {user.workerVerified ? 'Tasdiqni olish' : 'Tasdiqlash'}
-            </button>
-          )}
-          {user.telegramLinked && (
-            <button type="button" onClick={() => onMessage(user)} className={`${action} bg-primary/10 border-primary/30 text-primary-text`}>
-              <Send size={14} /> Xabar
-            </button>
-          )}
-          {walletEnabled && (
-            <button type="button" onClick={() => onWallet(user)} className={`${action} bg-surface border-line text-text`}>
-              <Wallet size={15} /> Hamyon
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onToggleActive(user)}
-            className={`${action} ${user.active ? 'bg-danger/8 border-danger/30 text-danger' : 'bg-success/10 border-success/30 text-success'}`}
-          >
-            {user.active ? <Ban size={15} /> : <Check size={15} />} {user.active ? 'Bloklash' : 'Blokdan chiqarish'}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onDelete(user)}
-            className={`${action} bg-danger/8 border-danger/30 text-danger`}
-          >
-            <Trash2 size={15} /> O'chirish
-          </button>
-        </div>
+            {user.role === 'WORKER' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onToggleVerified(user)}
+                className={[
+                  'w-full px-3 py-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer text-left font-sans transition-colors',
+                  user.workerVerified
+                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300',
+                ].join(' ')}
+              >
+                <span className="flex items-center gap-2 text-[12.5px] font-bold">
+                  {user.workerVerified ? <CheckCircle2 size={16} /> : <Clock size={16} />}
+                  {user.workerVerified ? 'KYC tasdiqlangan' : 'KYC tasdiqlanmagan (bosib tasdiqlang)'}
+                </span>
+                <span className="text-[11px] font-semibold opacity-80">{formatShortDateUz(user.createdAt)}</span>
+              </button>
+            )}
 
-        {error && <div className="error-text mx-5">{error}</div>}
-        {!profile && !error && (
-          <div className="px-5 space-y-3 animate-pulse">
-            {Array.from({ length: 5 }, (_, i) => <div key={i} className="h-10 rounded-lg bg-line" />)}
-          </div>
-        )}
-
-        {profile && (
-          <div className="px-5 pb-8 space-y-4">
-            <Section title="Asosiy">
-              <Info label="Hudud" value={[profile.regionName, profile.districtName].filter(Boolean).join(', ') || '—'} />
-              <Info label="Ro'yxatdan o'tgan" value={`${new Date(user.createdAt).toLocaleDateString('uz-UZ')} · ${timeAgo(user.createdAt)}`} />
-              <Info label="Telefon" value={user.verified ? 'Tasdiqlangan' : 'Tasdiqlanmagan'} tone={user.verified ? 'text-success' : 'text-warning'} />
-              <Info label="Telegram" value={user.telegramLinked ? 'Ulangan' : 'Ulanmagan'} />
-              {user.ratingCount > 0 && <Info label="Reyting" value={<Rating user={user} />} />}
-            </Section>
-
-            {profile.role === 'WORKER' && (
-              <Section title="Ish">
-                <div className="py-2">
-                  <div className="text-[12px] text-text-secondary mb-1.5">Kasblar</div>
-                  {profile.professions?.length ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {profile.professions.map((p) => (
-                        <span key={p.id} className="px-2.5 py-1 rounded-lg bg-primary/10 text-primary-text text-[12.5px] font-semibold">{p.name}</span>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="text-[13.5px]">—</span>
-                  )}
+            {/* 4 Mini Stats */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-2 gap-2">
+              <div className="rounded-xl bg-bg border border-line/80 p-2.5 text-center">
+                <Briefcase size={15} className="mx-auto text-[#2563EB] mb-1" />
+                <div className="text-[15px] font-extrabold text-text tabular-nums">{fmt(orderMetric)}</div>
+                <div className="text-[11px] text-text-secondary">
+                  {user.role === 'WORKER' ? 'Arizalar' : 'Buyurtma'}
                 </div>
-                <Info label="Tajriba" value={profile.experienceYears != null ? `${profile.experienceYears} yil` : "Ko'rsatilmagan"} />
-                <Info label="Holati" value={profile.available ? 'Ish qidirmoqda' : 'Band'} tone={profile.available ? 'text-success' : 'text-text-secondary'} />
-                <Info label="Ish turi" value={WORK_PREFERENCE_LABELS[profile.workPreference] || "Ko'rsatilmagan"} />
-                <Info
-                  label="Haydovchilik guvohnomasi"
-                  value={profile.hasDriverLicense ? profile.driverLicenseCategories || 'Bor' : "Yo'q"}
-                />
-              </Section>
-            )}
+              </div>
+              <div className="rounded-xl bg-bg border border-line/80 p-2.5 text-center">
+                <Star size={15} className="mx-auto text-amber-500 mb-1" />
+                <div className="text-[15px] font-extrabold text-text tabular-nums">
+                  {user.ratingAverage ? user.ratingAverage.toFixed(1) : '—'}
+                </div>
+                <div className="text-[11px] text-text-secondary">Reyting</div>
+              </div>
+              <div className="rounded-xl bg-bg border border-line/80 p-2.5 text-center">
+                <Star size={15} fill="currentColor" className="mx-auto text-amber-400 mb-1" />
+                <div className="text-[15px] font-extrabold text-text tabular-nums">
+                  {fmt(summary?.starsBalance ?? 0)}
+                </div>
+                <div className="text-[11px] text-text-secondary">Yulduz</div>
+              </div>
+              <div className="rounded-xl bg-bg border border-line/80 p-2.5 text-center">
+                <Wallet size={15} className="mx-auto text-emerald-600 mb-1" />
+                <div className="text-[13.5px] font-extrabold text-text tabular-nums truncate">
+                  {fmt(summary?.walletBalance ?? 0)}
+                </div>
+                <div className="text-[11px] text-text-secondary">Balans (so&apos;m)</div>
+              </div>
+            </div>
+          </>
+        )}
 
-            {profile.about && (
-              <Section title="O'zi haqida">
-                <p className="m-0 py-2 text-[13.5px] leading-relaxed whitespace-pre-line">{profile.about}</p>
-              </Section>
+        {tab === 'buyurtmalar' && (
+          <div className="space-y-2">
+            {!summary && <div className="text-[12.5px] text-text-secondary">Yuklanmoqda...</div>}
+            {summary && (!summary.recentJobs || summary.recentJobs.length === 0) && (
+              <div className="text-center py-6 text-[12.5px] text-text-secondary">
+                Hozircha buyurtma yoki ariza tarixi yo&apos;q
+              </div>
             )}
-
-            {profile.experiences?.length > 0 && (
-              <Section title="Ish tajribasi">
-                <ol className="m-0 py-2 pl-0 list-none space-y-3">
-                  {profile.experiences.map((e) => (
-                    <li key={e.id} className="relative pl-5">
-                      <span className="absolute left-0 top-1.5 w-2 h-2 rounded-full bg-primary" />
-                      <div className="font-semibold text-[13.5px]">{e.positionTitle}</div>
-                      <div className="text-[13px]">{e.companyName}</div>
-                      <div className="text-[12px] text-text-secondary">{e.startDate} — {e.endDate || 'hozirgacha'}</div>
-                    </li>
-                  ))}
-                </ol>
-              </Section>
-            )}
+            {summary?.recentJobs?.map((j) => (
+              <button
+                key={j.id}
+                type="button"
+                onClick={() => navigate('/jobs', { state: { search: j.title } })}
+                className="w-full p-2.5 rounded-xl bg-bg border border-line/80 hover:border-primary/40 text-left cursor-pointer font-sans"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-bold text-text truncate">
+                    #{j.id} · {j.title}
+                  </span>
+                  <span className="badge badge-neutral shrink-0 text-[10.5px]">{j.status}</span>
+                </div>
+                <div className="text-[11.5px] text-text-secondary mt-1">
+                  {j.regionName} · {fmt(j.payment)} so&apos;m
+                </div>
+              </button>
+            ))}
           </div>
         )}
-      </aside>
-    </div>
-  );
-}
 
-function Section({ title, children }) {
-  return (
-    <section>
-      <h4 className="m-0 mb-1 text-[11.5px] uppercase tracking-[0.5px] font-bold text-text-secondary">{title}</h4>
-      <div className="rounded-xl border border-line px-3.5 divide-y divide-line">{children}</div>
-    </section>
-  );
-}
+        {tab === 'moliya' && (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-bg border border-line p-3 flex items-center justify-between">
+              <div>
+                <div className="text-[11.5px] text-text-secondary">Pul balansi</div>
+                <div className="text-[18px] font-extrabold text-text tabular-nums">
+                  {fmt(summary?.walletBalance ?? 0)} so&apos;m
+                </div>
+              </div>
+              <Wallet size={20} className="text-emerald-600" />
+            </div>
+            <div className="rounded-xl bg-bg border border-line p-3 flex items-center justify-between">
+              <div>
+                <div className="text-[11.5px] text-text-secondary">Yulduzcha balansi</div>
+                <div className="text-[18px] font-extrabold text-text tabular-nums">
+                  {fmt(summary?.starsBalance ?? 0)} ★
+                </div>
+              </div>
+              <Star size={20} className="text-amber-500" />
+            </div>
+            <button
+              type="button"
+              onClick={() => onWallet(user)}
+              className="btn btn-primary w-full"
+            >
+              Balansni boshqarish
+            </button>
+          </div>
+        )}
 
-function Info({ label, value, tone = '' }) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-2.5">
-      <span className="text-[12.5px] text-text-secondary shrink-0">{label}</span>
-      <span className={`text-[13.5px] text-right font-medium ${tone}`}>{value}</span>
+        {tab === 'faollik' && (
+          <div className="space-y-2 text-[12.5px]">
+            <div className="flex justify-between py-1.5 border-b border-line">
+              <span className="text-text-secondary">Telefon tasdiqlangan (OTP)</span>
+              <strong className={user.verified ? 'text-emerald-600' : 'text-amber-600'}>
+                {user.verified ? 'Ha' : "Yo'q"}
+              </strong>
+            </div>
+            <div className="flex justify-between py-1.5 border-b border-line">
+              <span className="text-text-secondary">Telegram ulangan</span>
+              <strong>{user.telegramLinked ? 'Ha' : "Yo'q"}</strong>
+            </div>
+            {profile?.role === 'WORKER' && (
+              <>
+                <div className="flex justify-between py-1.5 border-b border-line">
+                  <span className="text-text-secondary">Ish holati</span>
+                  <strong>{profile.available ? "Bo'sh (ish qidirmoqda)" : 'Band'}</strong>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-line">
+                  <span className="text-text-secondary">Tajriba</span>
+                  <strong>{profile.experienceYears != null ? `${profile.experienceYears} yil` : '—'}</strong>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-line">
+                  <span className="text-text-secondary">Ish turi</span>
+                  <strong>{WORK_PREF_LABELS[profile.workPreference] || '—'}</strong>
+                </div>
+              </>
+            )}
+            <div className="flex justify-between py-1.5">
+              <span className="text-text-secondary">Qo&apos;shilgan</span>
+              <strong>{formatDateTimeUz(user.createdAt)}</strong>
+            </div>
+          </div>
+        )}
+
+        {/* Action Buttons Stack matching mockup */}
+        <div className="pt-2 space-y-2 border-t border-line">
+          {user.telegramLinked && (
+            <button
+              type="button"
+              onClick={() => onMessage(user)}
+              className="w-full py-2.5 px-3 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 text-[#1D4ED8] font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-2 font-sans"
+            >
+              <MessageSquare size={15} /> Xabar yozish
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onToggleActive(user)}
+              className={`py-2 px-3 rounded-xl border font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-1.5 font-sans ${
+                user.active
+                  ? 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600'
+                  : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+              }`}
+            >
+              {user.active ? <Ban size={14} /> : <Check size={14} />}
+              {user.active ? 'Bloklash' : 'Faollashtirish'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onDelete(user)}
+              className="py-2 px-3 rounded-xl border border-line bg-bg hover:bg-rose-50 hover:border-rose-200 text-text-secondary hover:text-rose-600 font-bold text-[12.5px] cursor-pointer flex items-center justify-center gap-1.5 font-sans"
+            >
+              <Trash2 size={14} /> O&apos;chirish
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -891,7 +1127,6 @@ function DeleteUserModal({ user, walletEnabled, onClose, onDeleted }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  // Deleting an account also deletes its wallet, so show what is about to be lost.
   useEffect(() => {
     if (!walletEnabled) return;
     api
@@ -900,8 +1135,6 @@ function DeleteUserModal({ user, walletEnabled, onClose, onDeleted }) {
       .catch(() => setBalance(null));
   }, [user.id, walletEnabled]);
 
-  // Typing the phone number is the confirmation: this cannot be undone, and a plain "Are you
-  // sure?" is far too easy to click through next to the Block action.
   const confirmed = confirmText.trim() === user.phone;
 
   async function remove(e) {
@@ -922,21 +1155,10 @@ function DeleteUserModal({ user, walletEnabled, onClose, onDeleted }) {
   return (
     <Modal title="Foydalanuvchini o'chirish" onClose={busy ? () => {} : onClose}>
       <p className="mt-0 mb-3 text-[14px]">
-        <strong>{user.fullName || user.phone}</strong> akkaunti butunlay o'chiriladi. Bu amalni{' '}
-        <strong>qaytarib bo'lmaydi</strong>. Faqat vaqtincha to'xtatmoqchi bo'lsangiz, "Bloklash"dan foydalaning.
+        <strong>{user.fullName || user.phone}</strong> akkaunti butunlay o&apos;chiriladi. Bu amalni qaytarib bo&apos;lmaydi.
       </p>
-      <ul className="mt-0 mx-0 mb-3.5 pl-[18px] text-[13px] text-text-secondary">
-        <li>Profil va yuklangan rasmlari</li>
-        {user.role === 'EMPLOYER' && <li>U joylashtirgan barcha buyurtmalar, rasmlari va arizalari</li>}
-        {user.role === 'WORKER' && <li>Ish tajribasi, arizalari va ochilgan buyurtmalar tarixi</li>}
-        <li>Baholari, shikoyatlari va saqlangan qidiruvlari</li>
-        {walletEnabled && <li>Hamyon va uning tranzaksiya tarixi</li>}
-        <li>Tizimga kirish huquqi (barcha qurilmalarda)</li>
-      </ul>
       {walletEnabled && balance > 0 && (
-        <div className="error-text">
-          Diqqat: hamyonda {balance.toLocaleString('uz-UZ')} so'm qoldiq bor, u ham yo'qoladi.
-        </div>
+        <div className="error-text">Diqqat: hamyonda {balance.toLocaleString('uz-UZ')} so&apos;m qoldiq bor.</div>
       )}
       <form onSubmit={remove}>
         <div className="field">
@@ -989,19 +1211,18 @@ function SendMessageModal({ user, onClose }) {
   }
 
   return (
-    <Modal title={<>Telegram xabar — {user.fullName || user.phone}</>} onClose={onClose}>
-      <p className="mt-0 mx-0 mb-3.5 text-text-secondary text-[13px]">
-        Xabar to'g'ridan-to'g'ri shu foydalanuvchining Telegram botiga yuboriladi.
-      </p>
+    <Modal title={`Telegram xabar — ${user.fullName || user.phone}`} onClose={onClose}>
       <form onSubmit={send}>
         <div className="field">
           <label>Xabar matni</label>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} placeholder="Xabar matnini kiriting..." />
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Xabar yozing..." />
         </div>
         {error && <div className="error-text">{error}</div>}
-        {success && <div className="text-success text-[13px] mb-3.5">{success}</div>}
+        {success && <div className="text-emerald-600 text-[13px] mb-3">{success}</div>}
         <div className="modal-actions">
-          <button type="button" className="btn btn-outline" onClick={onClose}>Yopish</button>
+          <button type="button" className="btn btn-outline" onClick={onClose}>
+            Yopish
+          </button>
           <button type="submit" className="btn btn-primary" disabled={sending || !text.trim()}>
             {sending ? 'Yuborilmoqda...' : 'Yuborish'}
           </button>
@@ -1014,25 +1235,26 @@ function SendMessageModal({ user, onClose }) {
 function WalletModal({ user, onClose }) {
   const [wallet, setWallet] = useState(null);
   const [amount, setAmount] = useState('');
+  const [starAmount, setStarAmount] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    api.get(`/api/admin/wallets/${user.id}`)
+    api
+      .get(`/api/admin/wallets/${user.id}`)
       .then(setWallet)
       .catch((e) => setError(e instanceof ApiError ? e.message : "Hamyonni yuklab bo'lmadi"));
   }, [user.id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  async function submit(e) {
+  async function submitMoney(e) {
     e.preventDefault();
     const parsed = Number(amount);
-    if (!parsed) {
-      setError("To'g'ri summa kiriting (musbat — qo'shish, manfiy — ayirish)");
-      return;
-    }
+    if (!parsed) return setError("To'g'ri summa kiriting");
     setBusy(true);
     setError(null);
     try {
@@ -1047,26 +1269,64 @@ function WalletModal({ user, onClose }) {
     }
   }
 
+  async function submitStars(e) {
+    e.preventDefault();
+    const parsed = Number(starAmount);
+    if (!parsed) return setError("To'g'ri yulduzcha sonini kiriting");
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/api/admin/wallets/${user.id}/adjust-stars`, { amount: parsed, note: note || null });
+      setStarAmount('');
+      setNote('');
+      load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Amalni bajarib bo'lmadi");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Modal title={<>Hamyon — {user.fullName || user.phone}</>} onClose={onClose}>
+    <Modal title={`Hamyon — ${user.fullName || user.phone}`} onClose={onClose}>
       {wallet && (
-        <p className="text-[22px] font-extrabold text-primary mt-0 mx-0 mb-4">
-          {Number(wallet.balance).toLocaleString('uz-UZ')} so'm
-        </p>
-      )}
-      <form onSubmit={submit}>
-        <div className="field">
-          <label>Summa (musbat — qo'shish, manfiy — ayirish)</label>
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="masalan: 50000 yoki -20000" />
+        <div className="grid grid-cols-2 gap-3 mb-4">
+          <div className="p-3 rounded-xl bg-bg border border-line">
+            <div className="text-[11px] text-text-secondary">Pul balansi</div>
+            <div className="text-[18px] font-extrabold text-primary">{fmt(wallet.balance)} so&apos;m</div>
+          </div>
+          <div className="p-3 rounded-xl bg-bg border border-line">
+            <div className="text-[11px] text-text-secondary">Yulduzcha</div>
+            <div className="text-[18px] font-extrabold text-amber-500">{fmt(wallet.starsBalance)} ★</div>
+          </div>
         </div>
-        <div className="field">
-          <label>Izoh (ixtiyoriy)</label>
-          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sabab" />
+      )}
+      <form onSubmit={submitMoney} className="space-y-2 mb-4">
+        <div className="field !mb-2">
+          <label>Pul summasi (musbat — qo&apos;shish, manfiy — ayirish)</label>
+          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="50000" />
+        </div>
+        <div className="field !mb-2">
+          <label>Izoh</label>
+          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sabab (ixtiyoriy)" />
+        </div>
+        <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+          Pul balansiga qo&apos;llash
+        </button>
+      </form>
+      <form onSubmit={submitStars} className="pt-3 border-t border-line space-y-2">
+        <div className="field !mb-2">
+          <label>Yulduzcha qo&apos;shish / ayirish</label>
+          <input type="number" value={starAmount} onChange={(e) => setStarAmount(e.target.value)} placeholder="50" />
         </div>
         {error && <div className="error-text">{error}</div>}
         <div className="modal-actions">
-          <button type="button" className="btn btn-outline" onClick={onClose}>Yopish</button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>Qo'llash</button>
+          <button type="button" className="btn btn-outline" onClick={onClose}>
+            Yopish
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            Yulduzchaga qo&apos;llash
+          </button>
         </div>
       </form>
     </Modal>

@@ -8,8 +8,10 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import uz.ishchi.app.admin.dto.AdminJobApplicationResponse;
 import uz.ishchi.app.admin.dto.AdminJobResponse;
 import uz.ishchi.app.admin.dto.AdminUserResponse;
+import uz.ishchi.app.admin.dto.AdminUserSummaryResponse;
 import uz.ishchi.app.admin.dto.StatsResponse;
 import uz.ishchi.app.auth.OtpCodeRepository;
 import uz.ishchi.app.common.JobStatus;
@@ -18,6 +20,8 @@ import uz.ishchi.app.common.exception.ApiException;
 import uz.ishchi.app.emergency.EmergencyApplicationRepository;
 import uz.ishchi.app.emergency.EmergencyApplicationStatus;
 import uz.ishchi.app.job.Job;
+import uz.ishchi.app.job.JobApplication;
+import uz.ishchi.app.job.JobApplicationRepository;
 import uz.ishchi.app.common.FileStorageService;
 import uz.ishchi.app.job.JobImageRepository;
 import uz.ishchi.app.job.JobRepository;
@@ -72,6 +76,7 @@ public class AdminService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final EmergencyApplicationRepository emergencyApplicationRepository;
     private final OperatorTicketRepository operatorTicketRepository;
+    private final JobApplicationRepository jobApplicationRepository;
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Tashkent");
     private static final String[] UZ_MONTHS = {
@@ -80,7 +85,19 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public Page<AdminUserResponse> listUsers(Role role, Boolean active, Boolean verified, String search, Pageable pageable) {
-        Page<User> page = userRepository.search(role, active, verified, search, pageable);
+        return listUsers(role, active, verified, null, null, search, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AdminUserResponse> listUsers(Role role, Boolean active, Boolean verified,
+                                             Boolean workerVerified, Long regionId,
+                                             String search, Pageable pageable) {
+        String cleanSearch = (search != null && search.trim().startsWith("#") && search.trim().length() > 1)
+                ? search.trim().substring(1).trim()
+                : (search != null ? search.trim() : null);
+        Page<User> page = (workerVerified == null && regionId == null)
+                ? userRepository.search(role, active, verified, cleanSearch, pageable)
+                : userRepository.searchFiltered(role, active, verified, workerVerified, regionId, cleanSearch, pageable);
         Map<Long, RowSummary> summaries = summariesFor(page.getContent());
         return page.map(user -> {
             RowSummary summary = summaries.get(user.getId());
@@ -206,25 +223,104 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
+    public AdminUserSummaryResponse getUserSummary(Long userId) {
+        userRepository.findById(userId)
+                .orElseThrow(() -> ApiException.notFound("Foydalanuvchi topilmadi"));
+
+        long jobsCount = 0;
+        long activeJobsCount = 0;
+        List<AdminJobResponse> recentJobs = List.of();
+
+        var employerOpt = employerProfileRepository.findByUserId(userId);
+        if (employerOpt.isPresent()) {
+            Long employerId = employerOpt.get().getId();
+            jobsCount = jobRepository.countByEmployerId(employerId);
+            activeJobsCount = jobRepository.countByEmployerIdAndStatus(employerId, JobStatus.ACTIVE);
+            Specification<Job> spec = (root, query, cb) -> cb.equal(root.get("employer").get("id"), employerId);
+            recentJobs = mapJobsWithCounts(jobRepository.findAll(spec, PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "id"))).getContent());
+        }
+
+        var applicationsPage = jobApplicationRepository.findByWorkerIdOrderByCreatedAtDesc(userId, PageRequest.of(0, 5));
+        long applicationsCount = applicationsPage.getTotalElements();
+        if (recentJobs.isEmpty() && !applicationsPage.isEmpty()) {
+            recentJobs = mapJobsWithCounts(applicationsPage.getContent().stream().map(JobApplication::getJob).toList());
+        }
+
+        var wallet = walletService.getWalletByUserId(userId);
+        return new AdminUserSummaryResponse(
+                jobsCount,
+                activeJobsCount,
+                applicationsCount,
+                wallet.balance(),
+                wallet.starsBalance(),
+                recentJobs
+        );
+    }
+
+    @Transactional(readOnly = true)
     public Page<AdminJobResponse> listJobs(JobStatus status, String search, Pageable pageable) {
+        return listJobs(status, null, null, null, search, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AdminJobResponse> listJobs(JobStatus status, Long regionId, Long professionId,
+                                           Boolean blocked, String search, Pageable pageable) {
         Specification<Job> spec = Specification.where(null);
         if (status != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
         }
+        if (regionId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("region").get("id"), regionId));
+        }
+        if (professionId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("profession").get("id"), professionId));
+        }
+        if (blocked != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("blocked"), blocked));
+        }
         if (search != null && !search.isBlank()) {
-            String like = "%" + search.toLowerCase() + "%";
+            String trimmed = search.trim();
+            String idToken = trimmed.startsWith("#") ? trimmed.substring(1).trim() : trimmed;
+            Long parsedId = null;
+            try {
+                if (idToken.matches("\\d+")) parsedId = Long.parseLong(idToken);
+            } catch (NumberFormatException ignored) {}
+            final Long exactId = parsedId;
+            String like = "%" + trimmed.toLowerCase() + "%";
             spec = spec.and((root, query, cb) -> {
                 var employer = root.join("employer", JoinType.LEFT);
                 var employerUser = employer.join("user", JoinType.LEFT);
-                return cb.or(
+                var titleOrEmployer = cb.or(
                         cb.like(cb.lower(root.get("title")), like),
                         cb.like(cb.lower(cb.concat(cb.concat(employer.get("firstName"), " "), employer.get("lastName"))), like),
                         cb.like(cb.lower(employerUser.get("phone")), like)
                 );
+                return exactId != null ? cb.or(cb.equal(root.get("id"), exactId), titleOrEmployer) : titleOrEmployer;
             });
         }
         Page<Job> page = jobRepository.findAll(spec, pageable);
-        return page.map(AdminJobResponse::from);
+        Map<Long, Long> appCounts = countApplicationsForJobs(page.getContent());
+        return page.map(job -> AdminJobResponse.from(job, appCounts.getOrDefault(job.getId(), 0L)));
+    }
+
+    private Map<Long, Long> countApplicationsForJobs(List<Job> jobs) {
+        if (jobs == null || jobs.isEmpty()) return Map.of();
+        List<Long> ids = jobs.stream().map(Job::getId).toList();
+        Map<Long, Long> counts = new HashMap<>();
+        List<Object[]> rows = jobApplicationRepository.countByJobIdIn(ids);
+        if (rows != null) {
+            for (Object[] r : rows) {
+                if (r != null && r.length >= 2 && r[0] != null && r[1] != null) {
+                    counts.put(((Number) r[0]).longValue(), ((Number) r[1]).longValue());
+                }
+            }
+        }
+        return counts;
+    }
+
+    private List<AdminJobResponse> mapJobsWithCounts(List<Job> jobs) {
+        Map<Long, Long> counts = countApplicationsForJobs(jobs);
+        return jobs.stream().map(j -> AdminJobResponse.from(j, counts.getOrDefault(j.getId(), 0L))).toList();
     }
 
     @Transactional
@@ -232,7 +328,45 @@ public class AdminService {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> ApiException.notFound("Buyurtma topilmadi"));
         job.setBlocked(blocked);
-        return AdminJobResponse.from(job);
+        return AdminJobResponse.from(job, jobApplicationRepository.countByJobId(jobId));
+    }
+
+    @Transactional
+    public AdminJobResponse setJobStatus(Long jobId, JobStatus status) {
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() -> ApiException.notFound("Buyurtma topilmadi"));
+        job.setStatus(status);
+        return AdminJobResponse.from(job, jobApplicationRepository.countByJobId(jobId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminJobApplicationResponse> listJobApplications(Long jobId) {
+        jobRepository.findById(jobId)
+                .orElseThrow(() -> ApiException.notFound("Buyurtma topilmadi"));
+        List<JobApplication> apps = jobApplicationRepository.findByJobIdOrderByCreatedAtDesc(jobId);
+        if (apps.isEmpty()) return List.of();
+        List<Long> workerIds = apps.stream().map(a -> a.getWorker().getId()).distinct().toList();
+        Map<Long, WorkerProfile> profileByUserId = workerProfileRepository.findByUserIdIn(workerIds).stream()
+                .collect(Collectors.toMap(p -> p.getUser().getId(), p -> p, (a, b) -> a));
+        return apps.stream().map(app -> {
+            User w = app.getWorker();
+            WorkerProfile wp = profileByUserId.get(w.getId());
+            String name = wp != null ? (wp.getFirstName() + " " + wp.getLastName()).trim() : w.getPhone();
+            String region = wp != null && wp.getRegion() != null ? wp.getRegion().getName() : null;
+            return new AdminJobApplicationResponse(
+                    app.getId(),
+                    w.getId(),
+                    name,
+                    w.getPhone(),
+                    wp != null ? wp.getAvatarUrl() : null,
+                    region,
+                    wp != null ? wp.getRatingAverage() : null,
+                    wp != null ? wp.getRatingCount() : null,
+                    wp != null && wp.isVerified(),
+                    app.getStatus(),
+                    app.getCreatedAt()
+            );
+        }).toList();
     }
 
     @Transactional

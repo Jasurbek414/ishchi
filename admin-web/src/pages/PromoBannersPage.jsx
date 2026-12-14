@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { api, ApiError } from '../api/client.js';
 import Modal from '../components/Modal';
 import { useToast } from '../components/Toast.jsx';
+import { PageHeader, PillTabs } from '../components/AdminUI.jsx';
 
 const AUDIENCE_LABELS = { ALL: 'Hammaga', WORKER: 'Ishchilar (bosh sahifa)', EMPLOYER: 'Ish beruvchilar (qidiruv)' };
 const STATUS_FILTERS = [
@@ -190,47 +191,31 @@ export default function PromoBannersPage() {
   }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
-        <div>
-          <h1 className="mb-1!">Reklama va Ommaviy e'lonlar</h1>
-          <p className="text-[13px] text-text-secondary m-0">
-            Mobil ilova bosh sahifasidagi reklama karuseli va foydalanuvchilar e'lon arizalarini boshqaring.
-          </p>
-        </div>
-        {activeTab === 'banners' && (
-          <button className="btn btn-primary" onClick={() => setEditing({})}>+ Yangi reklama</button>
-        )}
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Reklama va aksiyalar"
+        subtitle="Mobil ilova bosh sahifasidagi reklama karuseli va foydalanuvchilar e'lon arizalarini boshqaring"
+        actions={
+          activeTab === 'banners' && (
+            <button className="btn btn-primary" onClick={() => setEditing({})}>
+              + Yangi reklama
+            </button>
+          )
+        }
+      />
 
-      {/* Tabs */}
-      <div className="flex border-b border-border mb-5 gap-1">
-        <button
-          className={`px-4 py-2.5 font-semibold text-sm border-b-2 transition-colors cursor-pointer ${
-            activeTab === 'banners'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-text-secondary hover:text-text-primary'
-          }`}
-          onClick={() => setActiveTab('banners')}
-        >
-          Faol reklamalar ({items?.length || 0})
-        </button>
-        <button
-          className={`px-4 py-2.5 font-semibold text-sm border-b-2 transition-colors cursor-pointer flex items-center gap-2 ${
-            activeTab === 'requests'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-text-secondary hover:text-text-primary'
-          }`}
-          onClick={() => setActiveTab('requests')}
-        >
-          <span>Foydalanuvchilar arizalari ({requests?.length || 0})</span>
-          {pendingRequestsCount > 0 && (
-            <span className="bg-amber-500 text-white text-[11px] px-2 py-0.5 rounded-full font-bold">
-              {pendingRequestsCount} yangi
-            </span>
-          )}
-        </button>
-      </div>
+      <PillTabs
+        value={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { value: 'banners', label: 'Faol reklamalar', count: items?.length || 0 },
+          {
+            value: 'requests',
+            label: 'Foydalanuvchilar arizalari',
+            count: pendingRequestsCount > 0 ? pendingRequestsCount : requests?.length || 0,
+          },
+        ]}
+      />
 
       {activeTab === 'banners' ? (
         <div>

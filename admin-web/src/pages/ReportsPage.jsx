@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client.js';
 import Modal from '../components/Modal.jsx';
 import { useToast } from '../components/Toast.jsx';
+import { DataPagination, formatShortDateUz, PageHeader, PillTabs } from '../components/AdminUI.jsx';
 
 const REASON_LABELS = {
   FAKE_JOB: "Yolg'on e'lon",
@@ -41,78 +42,80 @@ export default function ReportsPage() {
     report.jobId ? `Buyurtma: ${report.jobTitle ?? `#${report.jobId}`}` : `Foydalanuvchi: ${report.reportedUserPhone}`;
 
   return (
-    <>
-      <h1>Shikoyatlar</h1>
+    <div className="space-y-4">
+      <PageHeader
+        title="Shikoyatlar va moderatsiya"
+        subtitle="Foydalanuvchilar tomonidan yuborilgan e'tiroz va qoidabuzarlik shikoyatlarini ko'rib chiqish"
+        badge={
+          <span className="px-2.5 py-0.5 rounded-full text-[11.5px] font-bold bg-surface border border-line text-text-secondary">
+            Jami: {data.totalElements} ta
+          </span>
+        }
+      />
 
-      <div className="toolbar">
-        <select
-          className="select"
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <PillTabs
           value={String(resolved)}
-          onChange={(e) => { setResolved(e.target.value === 'true'); setPage(0); }}
-          aria-label="Holat bo'yicha filtr"
-        >
-          <option value="false">Ko'rilmagan</option>
-          <option value="true">Hal qilingan</option>
-        </select>
-        <span className="text-text-secondary text-[13px]">Jami: {data.totalElements}</span>
+          onChange={(v) => {
+            setResolved(v === 'true');
+            setPage(0);
+          }}
+          tabs={[
+            { value: 'false', label: "Ko'rilmagan" },
+            { value: 'true', label: 'Hal qilingan' },
+          ]}
+        />
       </div>
 
       {loading ? (
-        <div className="empty-state">Yuklanmoqda...</div>
+        <div className="card empty-state">Yuklanmoqda...</div>
       ) : data.content.length === 0 ? (
-        <div className="empty-state">
-          {resolved ? 'Hal qilingan shikoyat yo‘q' : 'Ko‘rilmagan shikoyat yo‘q — yaxshi belgi'}
+        <div className="card empty-state">
+          {resolved ? "Hal qilingan shikoyat yo'q" : "Ko'rilmagan shikoyat yo'q — yaxshi belgi"}
         </div>
       ) : (
-        <div className="table-wrap cards">
-          <table>
-            <thead>
-              <tr>
-                <th>Sabab</th>
-                <th>Nima haqida</th>
-                <th>Kim yozgan</th>
-                <th>Izoh</th>
-                <th>Sana</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {data.content.map((report) => (
-                <tr key={report.id}>
-                  <td data-label="Sabab">
-                    <span className="badge badge-danger">{REASON_LABELS[report.reason] ?? report.reason}</span>
-                  </td>
-                  <td data-label="Nima haqida">{target(report)}</td>
-                  <td data-label="Kim yozgan">{report.reporterPhone}</td>
-                  <td data-label="Izoh" className="max-w-[280px] truncate" title={report.details ?? ''}>
-                    {report.details || '—'}
-                  </td>
-                  <td data-label="Sana">{new Date(report.createdAt).toLocaleDateString('uz-UZ')}</td>
-                  <td>
-                    <button className="btn btn-outline" onClick={() => setActive(report)}>
-                      {report.resolved ? 'Ko‘rish' : 'Hal qilish'}
-                    </button>
-                  </td>
+        <div className="card !p-0 overflow-hidden">
+          <div className="table-wrap cards !border-0 !rounded-none">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sabab</th>
+                  <th>Nima haqida</th>
+                  <th>Kim yozgan</th>
+                  <th>Izoh</th>
+                  <th>Sana</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {data.totalPages > 1 && (
-        <div className="pagination">
-          <button className="btn btn-outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-            Oldingi
-          </button>
-          <span className="text-text-secondary text-[13px] self-center">{page + 1} / {data.totalPages}</span>
-          <button
-            className="btn btn-outline"
-            disabled={page + 1 >= data.totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Keyingi
-          </button>
+              </thead>
+              <tbody>
+                {data.content.map((report) => (
+                  <tr key={report.id}>
+                    <td data-label="Sabab">
+                      <span className="badge badge-danger">{REASON_LABELS[report.reason] ?? report.reason}</span>
+                    </td>
+                    <td data-label="Nima haqida">{target(report)}</td>
+                    <td data-label="Kim yozgan">{report.reporterPhone}</td>
+                    <td data-label="Izoh" className="max-w-[280px] truncate" title={report.details ?? ''}>
+                      {report.details || '—'}
+                    </td>
+                    <td data-label="Sana">{formatShortDateUz(report.createdAt)}</td>
+                    <td>
+                      <button className="btn btn-outline" onClick={() => setActive(report)}>
+                        {report.resolved ? "Ko'rish" : 'Hal qilish'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <DataPagination
+            page={page}
+            pageSize={20}
+            totalElements={data.totalElements}
+            totalPages={data.totalPages}
+            onPageChange={setPage}
+          />
         </div>
       )}
 
@@ -123,7 +126,7 @@ export default function ReportsPage() {
           onDone={() => { setActive(null); load(); }}
         />
       )}
-    </>
+    </div>
   );
 }
 

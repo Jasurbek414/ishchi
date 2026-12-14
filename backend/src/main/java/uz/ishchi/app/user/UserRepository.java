@@ -106,4 +106,43 @@ public interface UserRepository extends JpaRepository<User, Long> {
             """)
     Page<User> search(@Param("role") Role role, @Param("active") Boolean active, @Param("verified") Boolean verified,
                        @Param("search") String search, Pageable pageable);
+
+    /** Extended admin user search adding optional KYC verification & region filters plus ID lookup. */
+    @Query(value = """
+            select u from User u
+            left join WorkerProfile wp on wp.user = u
+            left join EmployerProfile ep on ep.user = u
+            where (:role is null or u.role = :role)
+            and (:active is null or u.active = :active)
+            and (:verified is null or u.verified = :verified)
+            and (:workerVerified is null or (wp.id is not null and wp.verified = :workerVerified))
+            and (:regionId is null or wp.region.id = :regionId or ep.region.id = :regionId)
+            and (:search is null or :search = ''
+                 or cast(u.id as string) = :search
+                 or lower(u.phone) like lower(concat('%', :search, '%'))
+                 or lower(concat(concat(coalesce(wp.firstName, ''), ' '), coalesce(wp.lastName, ''))) like lower(concat('%', :search, '%'))
+                 or lower(concat(concat(coalesce(ep.firstName, ''), ' '), coalesce(ep.lastName, ''))) like lower(concat('%', :search, '%')))
+            """,
+            countQuery = """
+            select count(u) from User u
+            left join WorkerProfile wp on wp.user = u
+            left join EmployerProfile ep on ep.user = u
+            where (:role is null or u.role = :role)
+            and (:active is null or u.active = :active)
+            and (:verified is null or u.verified = :verified)
+            and (:workerVerified is null or (wp.id is not null and wp.verified = :workerVerified))
+            and (:regionId is null or wp.region.id = :regionId or ep.region.id = :regionId)
+            and (:search is null or :search = ''
+                 or cast(u.id as string) = :search
+                 or lower(u.phone) like lower(concat('%', :search, '%'))
+                 or lower(concat(concat(coalesce(wp.firstName, ''), ' '), coalesce(wp.lastName, ''))) like lower(concat('%', :search, '%'))
+                 or lower(concat(concat(coalesce(ep.firstName, ''), ' '), coalesce(ep.lastName, ''))) like lower(concat('%', :search, '%')))
+            """)
+    Page<User> searchFiltered(@Param("role") Role role,
+                              @Param("active") Boolean active,
+                              @Param("verified") Boolean verified,
+                              @Param("workerVerified") Boolean workerVerified,
+                              @Param("regionId") Long regionId,
+                              @Param("search") String search,
+                              Pageable pageable);
 }

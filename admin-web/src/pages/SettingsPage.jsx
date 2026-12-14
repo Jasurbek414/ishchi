@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client.js';
 import { useAppSettings } from '../settings/AppSettingsContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { PageHeader } from '../components/AdminUI.jsx';
 
 export default function SettingsPage() {
   return (
-    <div>
-      <h1>Sozlamalar</h1>
+    <div className="space-y-4">
+      <PageHeader
+        title="Sozlamalar"
+        subtitle="Admin akkaunt xavfsizligi, ilova mavzusi, xarita manbasi va umumiy parametrlar"
+      />
       <AdminAccountCard />
       <AppThemeSettingsCard />
       <AppInfoSettingsCard />

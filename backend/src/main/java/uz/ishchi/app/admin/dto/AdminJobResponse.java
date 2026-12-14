@@ -35,9 +35,14 @@ public record AdminJobResponse(
         JobStatus status,
         boolean blocked,
         Instant expiresAt,
-        Instant createdAt
+        Instant createdAt,
+        long applicationsCount
 ) {
     public static AdminJobResponse from(Job job) {
+        return from(job, 0L);
+    }
+
+    public static AdminJobResponse from(Job job, long applicationsCount) {
         return new AdminJobResponse(
                 job.getId(),
                 job.getTitle(),
@@ -61,7 +66,8 @@ public record AdminJobResponse(
                 job.getStatus(),
                 job.isBlocked(),
                 job.getExpiresAt(),
-                job.getCreatedAt()
+                job.getCreatedAt(),
+                applicationsCount
         );
     }
 }

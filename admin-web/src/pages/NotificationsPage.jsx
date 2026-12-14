@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/client.js';
 import { useToast } from '../components/Toast.jsx';
+import { PageHeader } from '../components/AdminUI.jsx';
 import {
   Bell,
   Send,
@@ -185,36 +186,26 @@ export default function NotificationsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-              <Bell className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                Bildirishnomalar
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  FCM Push & In-App
-                </span>
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Foydalanuvchilarga individual yoki ommaviy push-bildirishnomalar yuborish
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <button
-          onClick={fetchHistory}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl shadow-xs transition"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${historyLoading ? 'animate-spin text-indigo-600' : ''}`} />
-          <span>Tarixni yangilash</span>
-        </button>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Yangiliklar va bildirishnomalar"
+        subtitle="Foydalanuvchilarga individual yoki ommaviy push-bildirishnomalar va yangiliklar yuborish"
+        badge={
+          <span className="px-2.5 py-0.5 rounded-full text-[11.5px] font-bold bg-primary/10 text-primary">
+            FCM Push &amp; In-App
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={fetchHistory}
+            className="btn bg-surface border border-line text-text hover:bg-bg inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${historyLoading ? 'animate-spin text-primary' : ''}`} />
+            <span>Tarixni yangilash</span>
+          </button>
+        }
+      />
 
       {/* Main Grid: Left is Form, Right is Templates & Info */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

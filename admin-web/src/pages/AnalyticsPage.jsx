@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Briefcase, Download, Send, Star, Users, Wallet } from 'lucide-react';
 import { api, ApiError } from '../api/client.js';
 import { useAppSettings } from '../settings/AppSettingsContext.jsx';
+import { KpiCard, PageHeader } from '../components/AdminUI.jsx';
 
 export default function AnalyticsPage() {
   const { walletEnabled, starsEnabled } = useAppSettings();
@@ -39,68 +40,89 @@ export default function AnalyticsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="m-0">Hisobotlar va analitika</h1>
-          <p className="mt-1 mb-0 text-[13.5px] text-text-secondary">
-            Kunlik o&apos;sish, hududlar bo&apos;yicha taqsimot va platforma ko&apos;rsatkichlari
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            <option value={7}>So&apos;nggi 7 kun</option>
-            <option value={30}>So&apos;nggi 30 kun</option>
-            <option value={90}>So&apos;nggi 90 kun</option>
-          </select>
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={!stats?.userGrowthSeries?.length}
-            className="btn btn-primary inline-flex items-center gap-1.5"
-          >
-            <Download size={15} /> CSV yuklash
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Hisobotlar va analitika"
+        subtitle="Kunlik o'sish, hududlar bo'yicha taqsimot va platforma ko'rsatkichlari"
+        actions={
+          <>
+            <select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+              <option value={7}>So&apos;nggi 7 kun</option>
+              <option value={30}>So&apos;nggi 30 kun</option>
+              <option value={90}>So&apos;nggi 90 kun</option>
+            </select>
+            <button
+              type="button"
+              onClick={exportCsv}
+              disabled={!stats?.userGrowthSeries?.length}
+              className="btn btn-primary inline-flex items-center gap-1.5"
+            >
+              <Download size={15} /> CSV yuklash
+            </button>
+          </>
+        }
+      />
 
       {error && <div className="error-text">{error}</div>}
       {!stats && !error && <div className="card text-text-secondary">Yuklanmoqda...</div>}
 
       {stats && (
         <>
-          <div className="stat-grid">
-            <div className="stat-card">
-              <div className="stat-value">{stats.totalUsers.toLocaleString('uz-UZ')}</div>
-              <div className="stat-label">Jami foydalanuvchilar ({stats.usersGrowthPct >= 0 ? `+${stats.usersGrowthPct}%` : `${stats.usersGrowthPct}%`})</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value">{stats.totalWorkers.toLocaleString('uz-UZ')}</div>
-              <div className="stat-label">Ishchilar (Faol: {stats.activeWorkers})</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value">{stats.totalEmployers.toLocaleString('uz-UZ')}</div>
-              <div className="stat-label">Ish beruvchilar</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value">{stats.totalJobs.toLocaleString('uz-UZ')}</div>
-              <div className="stat-label">Jami buyurtmalar (Faol: {stats.activeJobs})</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value">{stats.telegramLinkedUsers.toLocaleString('uz-UZ')}</div>
-              <div className="stat-label">Telegram ulanganlar</div>
-            </div>
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            <KpiCard
+              compact
+              icon={Users}
+              tone="blue"
+              label="Jami foydalanuvchilar"
+              value={stats.totalUsers.toLocaleString('uz-UZ')}
+              sub={
+                <span className="text-emerald-600">
+                  {stats.usersGrowthPct >= 0 ? `+${stats.usersGrowthPct}%` : `${stats.usersGrowthPct}%`}
+                </span>
+              }
+            />
+            <KpiCard
+              compact
+              icon={Users}
+              tone="amber"
+              label="Ishchilar"
+              value={stats.totalWorkers.toLocaleString('uz-UZ')}
+              sub={<span className="text-text-secondary">Faol: {stats.activeWorkers}</span>}
+            />
+            <KpiCard
+              compact
+              icon={Briefcase}
+              tone="indigo"
+              label="Ish beruvchilar"
+              value={stats.totalEmployers.toLocaleString('uz-UZ')}
+            />
+            <KpiCard
+              compact
+              icon={Briefcase}
+              tone="emerald"
+              label="Jami buyurtmalar"
+              value={stats.totalJobs.toLocaleString('uz-UZ')}
+              sub={<span className="text-text-secondary">Faol: {stats.activeJobs}</span>}
+            />
+            <KpiCard
+              compact
+              icon={Send}
+              tone="blue"
+              label="Telegram ulanganlar"
+              value={stats.telegramLinkedUsers.toLocaleString('uz-UZ')}
+            />
             {(walletEnabled || starsEnabled) && (
-              <div className="stat-card">
-                <div className="stat-value">
-                  {walletEnabled
+              <KpiCard
+                compact
+                icon={walletEnabled ? Wallet : Star}
+                tone="emerald"
+                label={walletEnabled ? 'Hamyon balansi' : 'Yulduzchalar'}
+                value={
+                  walletEnabled
                     ? `${Number(stats.walletTotalBalance || 0).toLocaleString('uz-UZ')} so'm`
-                    : `${Number(stats.totalStarsBalance || 0).toLocaleString('uz-UZ')} ★`}
-                </div>
-                <div className="stat-label">
-                  {walletEnabled ? 'Umumiy hamyon balansi' : 'Umumiy yulduzchalar balansi'}
-                </div>
-              </div>
+                    : `${Number(stats.totalStarsBalance || 0).toLocaleString('uz-UZ')} ★`
+                }
+              />
             )}
           </div>
 

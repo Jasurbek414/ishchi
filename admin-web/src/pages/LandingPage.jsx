@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { api, ApiError } from '../api/client.js';
 import Modal from '../components/Modal';
 import { useToast } from '../components/Toast.jsx';
+import { PageHeader } from '../components/AdminUI.jsx';
 
 export default function LandingPage() {
   const toast = useToast();
@@ -18,11 +19,11 @@ export default function LandingPage() {
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div>
-      <h1>Landing sahifa</h1>
-      <p className="text-text-secondary text-[13px] -mt-2 mb-6">
-        Bu yerdagi o'zgarishlar <strong>uzbishchi.uz</strong> ochiladigan ommaviy tanishtiruv sahifasida darhol ko'rinadi.
-      </p>
+    <div className="space-y-4">
+      <PageHeader
+        title="Galereya va Landing sahifa"
+        subtitle="uzbishchi.uz bosh sahifasidagi hero matni, imkoniyatlar va yo'l xaritasini boshqarish"
+      />
       {error && <div className="error-text">{error}</div>}
       {!data && !error && <p>Yuklanmoqda...</p>}
       {data && (

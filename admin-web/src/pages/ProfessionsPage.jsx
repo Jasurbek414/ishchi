@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
+import { Briefcase, CheckCircle2, Layers, Tags } from 'lucide-react';
 import { api, ApiError } from '../api/client.js';
 import Modal from '../components/Modal';
 import { useToast } from '../components/Toast.jsx';
+import { KpiCard, PageHeader } from '../components/AdminUI.jsx';
 
 export default function ProfessionsPage() {
   const toast = useToast();
@@ -75,47 +77,35 @@ export default function ProfessionsPage() {
   }
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
-        <div>
-          <h1 className="mb-1">Kasblar</h1>
-          <p className="text-[13px] text-text-secondary m-0">
-            Mobil ilovadagi kasb ro'yxati — ishchilar profilida va buyurtma yaratishda ishlatiladi.
-          </p>
-        </div>
-        <button className="btn btn-primary" onClick={() => setEditing({})}>+ Yangi kasb</button>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Kasblar katalogi"
+        subtitle="Mobil ilovadagi kasb ro'yxati — ishchilar profilida va buyurtma yaratishda ishlatiladi"
+        actions={
+          <button className="btn btn-primary" onClick={() => setEditing({})}>
+            + Yangi kasb
+          </button>
+        }
+      />
 
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-          <div className="stat-card">
-            <div className="stat-value">{stats.total}</div>
-            <div className="stat-label">Jami kasblar</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-value">{stats.active}</div>
-            <div className="stat-label">Faol</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-value">{stats.categories}</div>
-            <div className="stat-label">Kategoriyalar</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-value">{stats.inUse}</div>
-            <div className="stat-label">Buyurtmalarda ishlatilgan</div>
-          </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <KpiCard icon={Tags} tone="blue" label="Jami kasblar" value={stats.total} />
+          <KpiCard icon={CheckCircle2} tone="emerald" label="Faol kasblar" value={stats.active} />
+          <KpiCard icon={Layers} tone="indigo" label="Kategoriyalar" value={stats.categories} />
+          <KpiCard icon={Briefcase} tone="amber" label="Buyurtmalarda ishlatilgan" value={stats.inUse} />
         </div>
       )}
 
       <div className="toolbar">
         <input
           type="text"
-          className="input min-w-[200px]"
+          className="input w-full sm:w-auto sm:min-w-[220px]"
           placeholder="Kasb nomi bo'yicha qidirish..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+        <select className="select w-full sm:w-auto" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">Barcha kategoriyalar</option>
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>

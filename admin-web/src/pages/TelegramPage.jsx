@@ -3,12 +3,16 @@ import { api, ApiError } from '../api/client.js';
 import { useAppSettings } from '../settings/AppSettingsContext.jsx';
 import Modal from '../components/Modal';
 import { useToast } from '../components/Toast.jsx';
+import { PageHeader } from '../components/AdminUI.jsx';
 
 export default function TelegramPage() {
   const toast = useToast();
   return (
-    <div>
-      <h1>Telegram bot</h1>
+    <div className="space-y-4">
+      <PageHeader
+        title="Telegram bot"
+        subtitle="Bot havolasi, foydalanuvchi fikr-mulohazalari va ommaviy xabarnoma yuborish"
+      />
       <TelegramBotSettingsCard />
       <FeedbackCard />
       <TelegramBroadcastCard />

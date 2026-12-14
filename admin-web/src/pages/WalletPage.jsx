@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { Coins, ShieldCheck, Star, Wallet } from 'lucide-react';
 import { api, ApiError } from '../api/client.js';
 import { useAppSettings } from '../settings/AppSettingsContext.jsx';
+import { DataPagination, KpiCard, PageHeader } from '../components/AdminUI.jsx';
 
 const TX_TYPE_LABELS = {
   TOPUP: "To'ldirish",
@@ -16,10 +18,42 @@ const TX_TYPE_LABELS = {
 
 export default function WalletPage() {
   const location = useLocation();
+  const { settings } = useAppSettings();
   const isStarsTab = location.search === '?tab=stars';
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    api.get('/api/admin/stats', { days: 30 }).then(setStats).catch(() => {});
+  }, []);
+
   return (
-    <div>
-      <h1>{isStarsTab ? 'Yulduzli balans va pullik tizim' : 'Moliya va balanslar'}</h1>
+    <div className="space-y-4">
+      <PageHeader
+        title={isStarsTab ? 'Yulduzli balans va tariflar' : 'Moliya va balanslar'}
+        subtitle="Pullik tizimni yoqish/yashirish, yulduzcha bonuslari va foydalanuvchi tranzaksiyalar tarixi"
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <KpiCard
+          icon={Wallet}
+          tone="emerald"
+          label="Umumiy hamyon balansi"
+          value={stats ? `${Number(stats.walletTotalBalance || 0).toLocaleString('uz-UZ')} so'm` : '—'}
+        />
+        <KpiCard
+          icon={Star}
+          tone="amber"
+          label="Jami yulduzchalar"
+          value={stats ? `${Number(stats.totalStarsBalance || 0).toLocaleString('uz-UZ')} ★` : '—'}
+        />
+        <KpiCard
+          icon={ShieldCheck}
+          tone="blue"
+          label="Pullik rejim holati"
+          value={settings?.walletEnabled ? 'Yoqilgan' : settings?.starsEnabled ? 'Yulduzcha faol' : 'Bepul rejim'}
+        />
+      </div>
+
       <WalletFeatureToggle />
       <PaidServicesSettingsCard />
       <TransactionsLedgerCard />
