@@ -18,13 +18,19 @@ import uz.ishchi.app.common.FileStorageService;
 import uz.ishchi.app.common.Role;
 import uz.ishchi.app.common.exception.ApiException;
 import uz.ishchi.app.config.OtpProperties;
+import uz.ishchi.app.location.District;
 import uz.ishchi.app.location.DistrictRepository;
+import uz.ishchi.app.location.Region;
 import uz.ishchi.app.location.RegionRepository;
+import uz.ishchi.app.profession.Profession;
 import uz.ishchi.app.profession.ProfessionRepository;
+import uz.ishchi.app.profile.EmployerProfile;
 import uz.ishchi.app.profile.EmployerProfileRepository;
 import uz.ishchi.app.profile.ProfileService;
 import uz.ishchi.app.profile.WorkExperienceRepository;
+import uz.ishchi.app.profile.WorkerProfile;
 import uz.ishchi.app.profile.WorkerProfileRepository;
+import uz.ishchi.app.profile.dto.ProfileUpdateRequest;
 import uz.ishchi.app.profile.dto.UpdatePrivacyRequest;
 import uz.ishchi.app.security.AuthThrottle;
 import uz.ishchi.app.security.JwtService;
@@ -160,5 +166,57 @@ class SecuritySessionsPrivacyTest {
         assertThat(updated.showOnlineStatus()).isFalse();
         assertThat(updated.hidePhoneInSearch()).isTrue();
         assertThat(presenceService.isOnline(me)).isFalse();
+    }
+
+    @Test
+    void employerProfileRetainsWorkerProfessionsAndSyncsSharedPersonalFields() {
+        Region reg = new Region();
+        ReflectionTestUtils.setField(reg, "id", 1L);
+        reg.setName("Namangan");
+        District dist = new District();
+        ReflectionTestUtils.setField(dist, "id", 10L);
+        dist.setRegion(reg);
+        dist.setName("Namangan tumani");
+
+        Profession prof = new Profession();
+        ReflectionTestUtils.setField(prof, "id", 7L);
+        prof.setName("Elektrik");
+        prof.setCategory("Qurilish");
+
+        WorkerProfile wp = new WorkerProfile();
+        ReflectionTestUtils.setField(wp, "id", 50L);
+        wp.setUser(me);
+        wp.setFirstName("Jasurbek");
+        wp.setLastName("Muminov");
+        wp.setRegion(reg);
+        wp.setDistrict(dist);
+        wp.setExperienceYears(5);
+        wp.setProfessions(new java.util.HashSet<>(List.of(prof)));
+
+        EmployerProfile ep = new EmployerProfile();
+        ReflectionTestUtils.setField(ep, "id", 60L);
+        ep.setUser(me);
+        ep.setFirstName("Jasurbek");
+        ep.setLastName("Muminov");
+        ep.setRegion(reg);
+        ep.setDistrict(dist);
+
+        me.setRole(Role.EMPLOYER);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(me));
+        when(employerProfileRepository.findByUserId(1L)).thenReturn(Optional.of(ep));
+        when(workerProfileRepository.findByUserId(1L)).thenReturn(Optional.of(wp));
+
+        var updateReq = new ProfileUpdateRequest(
+                "Jasur", null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null
+        );
+        var res = profileService.updateProfile(me, updateReq);
+
+        assertThat(res.hasWorkerProfile()).isTrue();
+        assertThat(res.workerProfessions()).hasSize(1);
+        assertThat(res.workerProfessions().get(0).id()).isEqualTo(7L);
+        assertThat(wp.getFirstName()).isEqualTo("Jasur");
+        assertThat(wp.getExperienceYears()).isEqualTo(5);
+        assertThat(wp.getProfessions()).hasSize(1);
     }
 }

@@ -180,6 +180,7 @@ public class ProfileService {
             if (request.availableToday() != null) {
                 p.setAvailableUntil(request.availableToday() ? endOfTodayInTashkent() : null);
             }
+            syncSharedToEmployer(managedUser.getId(), p);
             return toResponse(managedUser, p);
         } else if (user.getRole() == Role.EMPLOYER) {
             EmployerProfile p = employerProfileRepository.findByUserId(user.getId())
@@ -202,6 +203,7 @@ public class ProfileService {
                 p.setLatitude(null);
                 p.setLongitude(null);
             }
+            syncSharedToWorker(managedUser.getId(), p);
             return toResponse(managedUser, p);
         }
         throw ApiException.badRequest("Administrator uchun profil mavjud emas");
@@ -239,12 +241,14 @@ public class ProfileService {
                     .orElseThrow(() -> ApiException.notFound("Profil topilmadi"));
             fileStorageService.deleteAfterCommit(p.getAvatarUrl());
             p.setAvatarUrl(avatarUrl);
+            syncAvatarToEmployer(user.getId(), avatarUrl);
             return toResponse(user, p);
         } else if (user.getRole() == Role.EMPLOYER) {
             EmployerProfile p = employerProfileRepository.findByUserId(user.getId())
                     .orElseThrow(() -> ApiException.notFound("Profil topilmadi"));
             fileStorageService.deleteAfterCommit(p.getAvatarUrl());
             p.setAvatarUrl(avatarUrl);
+            syncAvatarToWorker(user.getId(), avatarUrl);
             return toResponse(user, p);
         }
         throw ApiException.badRequest("Administrator uchun profil mavjud emas");
@@ -257,12 +261,14 @@ public class ProfileService {
                     .orElseThrow(() -> ApiException.notFound("Profil topilmadi"));
             fileStorageService.deleteAfterCommit(p.getAvatarUrl());
             p.setAvatarUrl(null);
+            syncAvatarToEmployer(user.getId(), null);
             return toResponse(user, p);
         } else if (user.getRole() == Role.EMPLOYER) {
             EmployerProfile p = employerProfileRepository.findByUserId(user.getId())
                     .orElseThrow(() -> ApiException.notFound("Profil topilmadi"));
             fileStorageService.deleteAfterCommit(p.getAvatarUrl());
             p.setAvatarUrl(null);
+            syncAvatarToWorker(user.getId(), null);
             return toResponse(user, p);
         }
         throw ApiException.badRequest("Administrator uchun profil mavjud emas");
@@ -276,12 +282,14 @@ public class ProfileService {
                     .orElseThrow(() -> ApiException.notFound("Profil topilmadi"));
             fileStorageService.deleteAfterCommit(p.getAvatarUrl());
             p.setAvatarUrl(url);
+            syncAvatarToEmployer(user.getId(), url);
             return toResponse(user, p);
         } else if (user.getRole() == Role.EMPLOYER) {
             EmployerProfile p = employerProfileRepository.findByUserId(user.getId())
                     .orElseThrow(() -> ApiException.notFound("Profil topilmadi"));
             fileStorageService.deleteAfterCommit(p.getAvatarUrl());
             p.setAvatarUrl(url);
+            syncAvatarToWorker(user.getId(), url);
             return toResponse(user, p);
         }
         throw ApiException.badRequest("Administrator uchun profil mavjud emas");
@@ -362,8 +370,49 @@ public class ProfileService {
                 .orElseThrow(() -> ApiException.notFound("Profil topilmadi"));
     }
 
+    private void syncSharedToEmployer(Long userId, WorkerProfile source) {
+        employerProfileRepository.findByUserId(userId).ifPresent(target -> {
+            target.setFirstName(source.getFirstName());
+            target.setLastName(source.getLastName());
+            target.setAvatarUrl(source.getAvatarUrl());
+            target.setRegion(source.getRegion());
+            target.setDistrict(source.getDistrict());
+            target.setLatitude(source.getLatitude());
+            target.setLongitude(source.getLongitude());
+            if ((target.getAbout() == null || target.getAbout().isBlank())
+                    && source.getAbout() != null && !source.getAbout().isBlank()) {
+                target.setAbout(source.getAbout());
+            }
+        });
+    }
+
+    private void syncSharedToWorker(Long userId, EmployerProfile source) {
+        workerProfileRepository.findByUserId(userId).ifPresent(target -> {
+            target.setFirstName(source.getFirstName());
+            target.setLastName(source.getLastName());
+            target.setAvatarUrl(source.getAvatarUrl());
+            target.setRegion(source.getRegion());
+            target.setDistrict(source.getDistrict());
+            target.setLatitude(source.getLatitude());
+            target.setLongitude(source.getLongitude());
+            if ((target.getAbout() == null || target.getAbout().isBlank())
+                    && source.getAbout() != null && !source.getAbout().isBlank()) {
+                target.setAbout(source.getAbout());
+            }
+        });
+    }
+
+    private void syncAvatarToEmployer(Long userId, String avatarUrl) {
+        employerProfileRepository.findByUserId(userId).ifPresent(target -> target.setAvatarUrl(avatarUrl));
+    }
+
+    private void syncAvatarToWorker(Long userId, String avatarUrl) {
+        workerProfileRepository.findByUserId(userId).ifPresent(target -> target.setAvatarUrl(avatarUrl));
+    }
+
     private ProfileResponse toResponse(User user, WorkerProfile p) {
         Set<Profession> professions = p.getProfessions();
+        List<ProfessionResponse> professionResponses = professions.stream().map(ProfessionResponse::from).toList();
         List<WorkExperienceResponse> experiences = workExperienceRepository
                 .findByWorkerIdOrderByStartDateDesc(p.getId())
                 .stream().map(WorkExperienceResponse::from).toList();
@@ -373,14 +422,20 @@ public class ProfileService {
                 p.getRegion().getId(), p.getRegion().getName(),
                 p.getDistrict().getId(), p.getDistrict().getName(),
                 p.getAbout(), p.getExperienceYears(), p.isAvailable(),
-                professions.stream().map(ProfessionResponse::from).toList(),
+                professionResponses,
                 p.getLatitude(), p.getLongitude(), p.getWorkPreference(),
                 p.isHasDriverLicense(), p.getDriverLicenseCategories(), experiences,
-                p.getAvailableUntil(), p.getRatingAverage(), p.getRatingCount(), p.isVerified()
+                p.getAvailableUntil(), p.getRatingAverage(), p.getRatingCount(), p.isVerified(),
+                true, professionResponses
         );
     }
 
     private ProfileResponse toResponse(User user, EmployerProfile p) {
+        WorkerProfile worker = workerProfileRepository.findByUserId(user.getId()).orElse(null);
+        boolean hasWorkerProfile = worker != null;
+        List<ProfessionResponse> workerProfessions = worker != null
+                ? worker.getProfessions().stream().map(ProfessionResponse::from).toList()
+                : List.of();
         return new ProfileResponse(
                 user.getId(), user.getPhone(), user.getUsername(), user.getRole(),
                 p.getFirstName(), p.getLastName(), p.getAvatarUrl(),
@@ -389,7 +444,8 @@ public class ProfileService {
                 p.getAbout(), null, null, null,
                 p.getLatitude(), p.getLongitude(), null,
                 null, null, null,
-                null, p.getRatingAverage(), p.getRatingCount(), false
+                null, p.getRatingAverage(), p.getRatingCount(), false,
+                hasWorkerProfile, workerProfessions
         );
     }
 

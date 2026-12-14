@@ -31,6 +31,8 @@ public record ProfileResponse(
         java.time.Instant availableUntil,
         Double ratingAverage,
         Integer ratingCount,
-        boolean verified
+        boolean verified,
+        boolean hasWorkerProfile,
+        List<ProfessionResponse> workerProfessions
 ) {
 }

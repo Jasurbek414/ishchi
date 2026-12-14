@@ -6,21 +6,28 @@ import 'auth_provider.dart';
 import 'core_providers.dart';
 
 class ProfileNotifier extends AsyncNotifier<Profile> {
-  static const _cacheKey = 'profile';
+  static String _cacheKey(UserRole role) => 'profile_${role.apiValue}';
 
   @override
   Future<Profile> build() async {
-    final userId = ref.watch(authNotifierProvider.select((s) => s.userId));
+    final auth = ref.watch(authNotifierProvider.select((s) => (userId: s.userId, role: s.role)));
+    final userId = auth.userId;
+    final role = auth.role;
     Profile? cached;
-    if (userId != null) {
+    if (userId != null && role != null) {
       try {
-        final raw = ref.read(localCacheProvider).readUserMap(userId, _cacheKey);
-        if (raw != null) cached = Profile.fromJson(raw);
+        final raw = ref.read(localCacheProvider).readUserMap(userId, _cacheKey(role));
+        if (raw != null) {
+          final decoded = Profile.fromJson(raw);
+          if (decoded.role == role) {
+            cached = decoded;
+          }
+        }
       } catch (_) {}
     }
 
     if (cached != null) {
-      _refreshSilently(userId);
+      _refreshSilently(userId, role!);
       return cached;
     }
 
@@ -29,11 +36,12 @@ class ProfileNotifier extends AsyncNotifier<Profile> {
     return fresh;
   }
 
-  Future<void> _refreshSilently(int? userId) async {
+  Future<void> _refreshSilently(int? userId, UserRole role) async {
     try {
       final fresh = await ref.read(profileRepositoryProvider).getProfile();
       await _persist(fresh);
-      if (ref.read(authNotifierProvider).userId == userId) {
+      final current = ref.read(authNotifierProvider);
+      if (current.userId == userId && current.role == role) {
         state = AsyncData(fresh);
       }
     } catch (_) {}
@@ -41,7 +49,34 @@ class ProfileNotifier extends AsyncNotifier<Profile> {
 
   Future<void> _persist(Profile profile) async {
     try {
-      await ref.read(localCacheProvider).writeUserMap(profile.userId, _cacheKey, profile.toJson());
+      final cache = ref.read(localCacheProvider);
+      await cache.writeUserMap(profile.userId, _cacheKey(profile.role), profile.toJson());
+      // Mirror shared personal fields onto the inactive role's cached profile if present
+      // so role switching reflects the latest name, avatar, and location immediately.
+      final otherRole = profile.role == UserRole.worker ? UserRole.employer : UserRole.worker;
+      final otherRaw = cache.readUserMap(profile.userId, _cacheKey(otherRole));
+      if (otherRaw != null) {
+        final updatedOther = Map<String, dynamic>.from(otherRaw)
+          ..['firstName'] = profile.firstName
+          ..['lastName'] = profile.lastName
+          ..['username'] = profile.username
+          ..['regionId'] = profile.regionId
+          ..['regionName'] = profile.regionName
+          ..['districtId'] = profile.districtId
+          ..['districtName'] = profile.districtName
+          ..['latitude'] = profile.latitude
+          ..['longitude'] = profile.longitude;
+        if (profile.avatarUrl != null) {
+          updatedOther['avatarUrl'] = profile.avatarUrl;
+        } else {
+          updatedOther.remove('avatarUrl');
+        }
+        if (profile.role == UserRole.worker) {
+          updatedOther['hasWorkerProfile'] = true;
+          updatedOther['workerProfessions'] = profile.professions.map((p) => p.toJson()).toList();
+        }
+        await cache.writeUserMap(profile.userId, _cacheKey(otherRole), updatedOther);
+      }
     } catch (_) {}
   }
 

@@ -29,6 +29,8 @@ class Profile {
     this.ratingAverage,
     this.ratingCount = 0,
     this.verified = false,
+    this.hasWorkerProfile = false,
+    this.workerProfessions = const [],
   });
 
   final int userId;
@@ -60,6 +62,12 @@ class Profile {
 
   /// Documents checked by an admin. Only ever true for a worker profile.
   final bool verified;
+
+  /// True once the user has a saved WorkerProfile (even if currently switched to EMPLOYER).
+  final bool hasWorkerProfile;
+
+  /// Saved professions on the user's WorkerProfile so role switching never asks again.
+  final List<Profession> workerProfessions;
 
   String get fullName => '$firstName $lastName';
 
@@ -95,6 +103,10 @@ class Profile {
         ratingAverage: (json['ratingAverage'] as num?)?.toDouble(),
         ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
         verified: json['verified'] as bool? ?? false,
+        hasWorkerProfile: json['hasWorkerProfile'] as bool? ?? (UserRole.fromApi(json['role'] as String) == UserRole.worker),
+        workerProfessions: (json['workerProfessions'] as List<dynamic>? ?? [])
+            .map((e) => Profession.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -123,5 +135,7 @@ class Profile {
         if (ratingAverage != null) 'ratingAverage': ratingAverage,
         'ratingCount': ratingCount,
         'verified': verified,
+        'hasWorkerProfile': hasWorkerProfile,
+        'workerProfessions': workerProfessions.map((p) => p.toJson()).toList(),
       };
 }

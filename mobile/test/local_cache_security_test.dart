@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ishchi/core/api_client.dart';
 import 'package:ishchi/core/local_cache.dart';
 import 'package:ishchi/models/auth_models.dart';
+import 'package:ishchi/models/enums.dart';
+import 'package:ishchi/models/profile.dart';
 import 'package:ishchi/state/core_providers.dart';
 import 'package:ishchi/state/theme_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,5 +85,32 @@ void main() {
     final state = container.read(themeProvider);
     expect(state.themeMode, ThemeMode.light);
     expect(state.seedColor, const Color(0xFF2563EB));
+  });
+
+  test('Profile preserves hasWorkerProfile and workerProfessions across role serialization', () {
+    final p = Profile.fromJson({
+      'userId': 1,
+      'phone': '+998901234567',
+      'role': 'EMPLOYER',
+      'firstName': 'Jasurbek',
+      'lastName': 'Muminov',
+      'regionId': 1,
+      'regionName': 'Namangan',
+      'districtId': 10,
+      'districtName': 'Namangan tumani',
+      'professions': [],
+      'hasWorkerProfile': true,
+      'workerProfessions': [
+        {'id': 7, 'name': 'Elektrik', 'category': 'Qurilish'},
+      ],
+    });
+    expect(p.role, UserRole.employer);
+    expect(p.hasWorkerProfile, isTrue);
+    expect(p.workerProfessions.length, 1);
+    expect(p.workerProfessions.first.name, 'Elektrik');
+
+    final restored = Profile.fromJson(p.toJson());
+    expect(restored.hasWorkerProfile, isTrue);
+    expect(restored.workerProfessions.first.id, 7);
   });
 }
