@@ -28,6 +28,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _phoneController = TextEditingController(text: '+998 ');
   final _passwordController = TextEditingController();
 
+  final _firstNameFocus = FocusNode();
+  final _lastNameFocus = FocusNode();
+  final _phoneFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+
   UserRole _role = UserRole.worker;
   int? _regionId;
   int? _districtId;
@@ -42,6 +47,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _lastNameController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
+    _firstNameFocus.dispose();
+    _lastNameFocus.dispose();
+    _phoneFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -137,39 +146,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     );
   }
 
-  InputDecoration _fieldDecoration({
-    required BuildContext context,
-    required String labelText,
-    String? hintText,
-    Widget? prefixIcon,
-    Widget? suffixIcon,
-  }) {
+  InputDecoration _innerInputDecoration({String? hintText}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final borderColor = isDark ? Colors.white12 : const Color(0xFFDCE5F2);
     return InputDecoration(
-      labelText: labelText,
+      isDense: true,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
+      contentPadding: const EdgeInsets.only(top: 1, bottom: 2),
       hintText: hintText,
-      prefixIcon: prefixIcon,
-      suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: isDark ? const Color(0xFF1E2532) : Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: borderColor),
+      hintStyle: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w400,
+        color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF0B4DBB), width: 1.7),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: Theme.of(context).colorScheme.error),
-      ),
+      errorStyle: const TextStyle(fontSize: 10, height: 1.05),
     );
   }
 
@@ -182,6 +175,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         : const [Color(0xFFF6F9FF), Color(0xFFEAF1FD)];
 
     final pwScore = _passwordStrengthScore(_passwordController.text);
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
       body: Container(
@@ -196,10 +190,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           children: [
             Positioned(
               right: -75,
-              top: 68,
+              top: 40,
               child: Container(
-                width: 245,
-                height: 245,
+                width: 240,
+                height: 240,
                 decoration: BoxDecoration(
                   color: const Color(0xFF0B4DBB).withValues(alpha: isDark ? 0.14 : 0.08),
                   shape: BoxShape.circle,
@@ -207,557 +201,658 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               ),
             ),
             SafeArea(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 20 + MediaQuery.paddingOf(context).bottom),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Top Bar: Back + Language Switcher
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Material(
-                          color: isDark ? const Color(0xFF1A2230) : Colors.white.withValues(alpha: 0.9),
-                          shape: const CircleBorder(),
-                          elevation: 1,
-                          shadowColor: Colors.black12,
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () {
-                              if (_telegramLinkUrl != null) {
-                                setState(() => _telegramLinkUrl = null);
-                              } else if (context.canPop()) {
-                                context.pop();
-                              } else {
-                                context.go('/login');
-                              }
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.all(9),
-                              child: Icon(
-                                Icons.arrow_back_rounded,
-                                size: 20,
-                                color: isDark ? Colors.white : const Color(0xFF0F172A),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const LanguageSwitcher(),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // Fits within normal mobile viewports (~650-780dp) without scrolling;
+                  // distributes extra vertical breathing room cleanly when space is available,
+                  // while allowing scrolling only if the keyboard is open or on tiny screens.
+                  final extraGap = keyboardOpen
+                      ? 0.0
+                      : ((constraints.maxHeight - 648) / 8).clamp(0.0, 5.5);
+                  final gap = 8.0 + extraGap;
 
-                    // Hero Header matching LoginScreen
-                    SizedBox(
-                      height: 158,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            right: -8,
-                            bottom: 0,
-                            top: 0,
-                            child: Image.asset(
-                              AppAssets.loginHero,
-                              height: 162,
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 132),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 38,
-                                      height: 38,
-                                      padding: const EdgeInsets.all(2),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(10),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(alpha: 0.06),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 2),
-                                          ),
-                                        ],
-                                      ),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Image.asset(AppAssets.logo, fit: BoxFit.contain),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 9),
-                                    Flexible(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Ishchi',
-                                            style: TextStyle(
-                                              fontSize: 19,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: -0.4,
-                                              height: 1.05,
+                  return SingleChildScrollView(
+                    physics: keyboardOpen || constraints.maxHeight < 640
+                        ? const ClampingScrollPhysics()
+                        : const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(14, 4, 14, keyboardOpen ? 16 : 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Combined Top Bar + Brand + Title + Craftsman Hero (fits compactly like mockup)
+                        SizedBox(
+                          height: 134,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                right: -4,
+                                top: 30,
+                                bottom: -4,
+                                child: Image.asset(
+                                  AppAssets.loginHero,
+                                  height: 112,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Material(
+                                        color: isDark
+                                            ? const Color(0xFF1A2230)
+                                            : Colors.white.withValues(alpha: 0.92),
+                                        shape: const CircleBorder(),
+                                        elevation: 1,
+                                        shadowColor: Colors.black12,
+                                        child: InkWell(
+                                          customBorder: const CircleBorder(),
+                                          onTap: () {
+                                            if (_telegramLinkUrl != null) {
+                                              setState(() => _telegramLinkUrl = null);
+                                            } else if (context.canPop()) {
+                                              context.pop();
+                                            } else {
+                                              context.go('/login');
+                                            }
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(7),
+                                            child: Icon(
+                                              Icons.arrow_back_rounded,
+                                              size: 18,
                                               color: isDark ? Colors.white : const Color(0xFF0F172A),
                                             ),
                                           ),
-                                          Text(
-                                            'Ustalar va buyurtmachilar platformasi',
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w500,
-                                              color: isDark ? Colors.white60 : const Color(0xFF64748B),
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  context.l10n.registerTitle,
-                                  style: TextStyle(
-                                    fontSize: 25,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -0.6,
-                                    height: 1.1,
-                                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  "Ishchi platformasiga qo'shiling va imkoniyatlardan foydalaning",
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    height: 1.32,
-                                    color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 6),
-
-                    if (_telegramLinkUrl != null)
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF171D28) : Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: isDark ? Colors.white10 : const Color(0xFFE6ECF6),
-                          ),
-                        ),
-                        child: TelegramLinkWaiting(
-                          phone: _cleanPhone(_phoneController.text),
-                          linkUrl: _telegramLinkUrl!,
-                          onLinked: () => context.go(
-                            '/otp?phone=${Uri.encodeComponent(_cleanPhone(_phoneController.text))}',
-                          ),
-                        ),
-                      )
-                    else
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF171D28) : Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: isDark ? Colors.white10 : const Color(0xFFE6ECF6),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF0F172A).withValues(alpha: isDark ? 0.35 : 0.06),
-                              blurRadius: 24,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                context.l10n.registerAsQuestion,
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-
-                              // 2-Column Role Selector Cards
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _RoleChoiceCard(
-                                      title: context.l10n.roleWorker,
-                                      subtitle: 'Usta, mutaxassis, ijrochi',
-                                      icon: PhosphorIconsRegular.hardHat,
-                                      selected: _role == UserRole.worker,
-                                      onTap: () => setState(() => _role = UserRole.worker),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: _RoleChoiceCard(
-                                      title: context.l10n.roleEmployer,
-                                      subtitle: 'Buyurtmachi, kompaniya',
-                                      icon: PhosphorIconsRegular.briefcase,
-                                      selected: _role == UserRole.employer,
-                                      onTap: () => setState(() => _role = UserRole.employer),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-
-                              // First + Last Name Row
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: TextFormField(
-                                      controller: _firstNameController,
-                                      textCapitalization: TextCapitalization.words,
-                                      decoration: _fieldDecoration(
-                                        context: context,
-                                        labelText: context.l10n.firstNameFieldLabel,
-                                        prefixIcon: Icon(
-                                          PhosphorIconsRegular.user,
-                                          size: 19,
-                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
                                         ),
                                       ),
-                                      validator: (v) =>
-                                          (v == null || v.trim().isEmpty) ? context.l10n.requiredFieldError : null,
-                                    ),
+                                      const LanguageSwitcher(),
+                                    ],
                                   ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: TextFormField(
-                                      controller: _lastNameController,
-                                      textCapitalization: TextCapitalization.words,
-                                      decoration: _fieldDecoration(
-                                        context: context,
-                                        labelText: context.l10n.lastNameFieldLabel,
-                                        prefixIcon: Icon(
-                                          PhosphorIconsRegular.user,
-                                          size: 19,
-                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                        ),
-                                      ),
-                                      validator: (v) =>
-                                          (v == null || v.trim().isEmpty) ? context.l10n.requiredFieldError : null,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-
-                              // Phone Field with Live Valid Checkmark
-                              TextFormField(
-                                controller: _phoneController,
-                                keyboardType: TextInputType.phone,
-                                onChanged: (_) => setState(() {}),
-                                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
-                                decoration: _fieldDecoration(
-                                  context: context,
-                                  labelText: context.l10n.phoneFieldLabel,
-                                  hintText: '+998 90 123 45 67',
-                                  prefixIcon: Icon(
-                                    PhosphorIconsRegular.phone,
-                                    size: 19,
-                                    color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                  ),
-                                  suffixIcon: _isPhoneComplete
-                                      ? const Icon(Icons.check_circle_outline_rounded, color: Color(0xFF16A34A), size: 22)
-                                      : null,
-                                ),
-                                validator: (v) {
-                                  final clean = _cleanPhone(v ?? '');
-                                  return RegExp(r'^\+998\d{9}$').hasMatch(clean)
-                                      ? null
-                                      : context.l10n.phoneFormatError;
-                                },
-                              ),
-                              const SizedBox(height: 12),
-
-                              // Password Field + Live 4-segment Strength Meter
-                              PasswordField(
-                                controller: _passwordController,
-                                labelText: context.l10n.passwordFieldLabel,
-                                onChanged: (_) => setState(() {}),
-                                validator: (v) =>
-                                    (v == null || v.length < 6) ? context.l10n.passwordMinLengthError : null,
-                                prefixIcon: Icon(
-                                  PhosphorIconsRegular.lockSimple,
-                                  size: 19,
-                                  color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                ),
-                                decoration: _fieldDecoration(
-                                  context: context,
-                                  labelText: context.l10n.passwordFieldLabel,
-                                ),
-                              ),
-                              if (_passwordController.text.isNotEmpty) ...[
-                                const SizedBox(height: 8),
-                                _PasswordStrengthBar(score: pwScore),
-                              ],
-                              const SizedBox(height: 12),
-
-                              // Region & District Picker Styled Cleanly
-                              _StyledRegionDistrictPicker(
-                                regionId: _regionId,
-                                districtId: _districtId,
-                                decorationBuilder: (label, icon) => _fieldDecoration(
-                                  context: context,
-                                  labelText: label,
-                                  prefixIcon: Icon(
-                                    icon,
-                                    size: 19,
-                                    color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                  ),
-                                ),
-                                onChanged: (region, district) => setState(() {
-                                  _regionId = region;
-                                  _districtId = district;
-                                  _error = null;
-                                }),
-                              ),
-                              const SizedBox(height: 10),
-
-                              // Terms & Privacy Checkbox
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  SizedBox(
-                                    width: 28,
-                                    height: 28,
-                                    child: Checkbox(
-                                      value: _acceptedTerms,
-                                      activeColor: const Color(0xFF0B4DBB),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-                                      onChanged: (v) => setState(() {
-                                        _acceptedTerms = v ?? false;
-                                        _error = null;
-                                      }),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text.rich(
-                                      TextSpan(
-                                        style: TextStyle(
-                                          fontSize: 12.2,
-                                          height: 1.35,
-                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                        ),
-                                        children: [
-                                          TextSpan(
-                                            text: 'Foydalanish shartlari',
-                                            style: const TextStyle(
-                                              color: Color(0xFF0B4DBB),
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                            recognizer: TapGestureRecognizer()
-                                              ..onTap = () => _showLegalModal(
-                                                    title: 'Foydalanish shartlari',
-                                                    body:
-                                                        "Ishchi platformasi ish beruvchilar va ustalarni bevosita bog'laydi. E'lon va profil ma'lumotlari haqqoniy bo'lishi, boshqa foydalanuvchilarga hurmat bilan munosabatda bo'lishi shart.",
-                                                  ),
-                                          ),
-                                          const TextSpan(text: ' va '),
-                                          TextSpan(
-                                            text: 'Maxfiylik siyosati',
-                                            style: const TextStyle(
-                                              color: Color(0xFF0B4DBB),
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                            recognizer: TapGestureRecognizer()
-                                              ..onTap = () => _showLegalModal(
-                                                    title: 'Maxfiylik siyosati',
-                                                    body:
-                                                        "Sizning telefon raqamingiz, rasmlaringiz va shaxsiy ma'lumotlaringiz shifrlangan holda saqlanadi hamda ruxsatingizsiz uchinchi shaxslarga berilmaydi.",
-                                                  ),
-                                          ),
-                                          const TextSpan(text: ' bilan tanishdim va roziman'),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-
-                              if (_error != null) ...[
-                                const SizedBox(height: 10),
-                                Text(
-                                  _error!,
-                                  style: TextStyle(color: cs.error, fontSize: 12.5, fontWeight: FontWeight.w600),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-
-                              const SizedBox(height: 14),
-
-                              // Primary Gradient Submit Button
-                              Container(
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [Color(0xFF1D63DC), Color(0xFF0B4DBB)],
-                                    begin: Alignment.centerLeft,
-                                    end: Alignment.centerRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(14),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF0B4DBB).withValues(alpha: 0.28),
-                                      blurRadius: 14,
-                                      offset: const Offset(0, 6),
-                                    ),
-                                  ],
-                                ),
-                                child: ElevatedButton(
-                                  onPressed: _loading ? null : _submit,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    shadowColor: Colors.transparent,
-                                    foregroundColor: Colors.white,
-                                    minimumSize: const Size.fromHeight(50),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                  ),
-                                  child: _loading
-                                      ? const SizedBox(
-                                          height: 22,
-                                          width: 22,
-                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                        )
-                                      : Row(
-                                          mainAxisAlignment: MainAxisAlignment.center,
+                                  const SizedBox(height: 5),
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 116),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Flexible(
-                                              child: Text(
-                                                context.l10n.registerTitle,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+                                            Container(
+                                              width: 30,
+                                              height: 30,
+                                              padding: const EdgeInsets.all(2),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius: BorderRadius.circular(8),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black.withValues(alpha: 0.06),
+                                                    blurRadius: 6,
+                                                    offset: const Offset(0, 2),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: ClipRRect(
+                                                borderRadius: BorderRadius.circular(6),
+                                                child: Image.asset(AppAssets.logo, fit: BoxFit.contain),
                                               ),
                                             ),
                                             const SizedBox(width: 8),
-                                            const Icon(Icons.arrow_forward_rounded, size: 19),
+                                            Flexible(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Ishchi',
+                                                    style: TextStyle(
+                                                      fontSize: 16.5,
+                                                      fontWeight: FontWeight.w800,
+                                                      letterSpacing: -0.3,
+                                                      height: 1.0,
+                                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    'Ustalar va buyurtmachilar platformasi',
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.w500,
+                                                      color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
                                           ],
                                         ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 14),
-
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Divider(
-                                      color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                                    child: Text(
-                                      'Yoki',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: isDark ? Colors.white54 : const Color(0xFF64748B),
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: Divider(
-                                      color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                          context.l10n.registerTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 23,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: -0.5,
+                                            height: 1.1,
+                                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          "Ishchi platformasiga qo'shiling va imkoniyatlardan foydalaning",
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            height: 1.24,
+                                            color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // Bottom Login Link Button
-                              OutlinedButton(
-                                onPressed: () {
-                                  if (context.canPop()) {
-                                    context.pop();
-                                  } else {
-                                    context.go('/login');
-                                  }
-                                },
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
-                                  side: BorderSide(
-                                    color: isDark ? Colors.white12 : const Color(0xFFDCE5F2),
-                                  ),
-                                  backgroundColor: isDark ? const Color(0xFF1E2532) : const Color(0xFFF8FAFC),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      PhosphorIconsRegular.user,
-                                      size: 16,
-                                      color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        'Allaqachon hisobingiz bormi? ',
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: isDark ? Colors.white70 : const Color(0xFF334155),
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    Text(
-                                      context.l10n.loginAction,
-                                      maxLines: 1,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF0B4DBB),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(Icons.arrow_forward_rounded, size: 15, color: Color(0xFF0B4DBB)),
-                                  ],
-                                ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                  ],
-                ),
+
+                        SizedBox(height: gap * 0.6),
+
+                        if (_telegramLinkUrl != null)
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF171D28) : Colors.white,
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(
+                                color: isDark ? Colors.white10 : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: TelegramLinkWaiting(
+                              phone: _cleanPhone(_phoneController.text),
+                              linkUrl: _telegramLinkUrl!,
+                              onLinked: () => context.go(
+                                '/otp?phone=${Uri.encodeComponent(_cleanPhone(_phoneController.text))}',
+                              ),
+                            ),
+                          )
+                        else
+                          Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Role Selector Card
+                                Container(
+                                  padding: const EdgeInsets.fromLTRB(11, 9, 11, 10),
+                                  decoration: BoxDecoration(
+                                    color: isDark ? const Color(0xFF171D28) : Colors.white,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: isDark ? Colors.white10 : const Color(0xFFE2EAF6),
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF0F172A).withValues(alpha: isDark ? 0.3 : 0.04),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 6),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        context.l10n.registerAsQuestion,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: _RoleChoiceCard(
+                                              title: context.l10n.roleWorker,
+                                              subtitle: 'Usta, mutaxassis, ijrochi',
+                                              icon: PhosphorIconsRegular.hardHat,
+                                              selected: _role == UserRole.worker,
+                                              onTap: () => setState(() => _role = UserRole.worker),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 9),
+                                          Expanded(
+                                            child: _RoleChoiceCard(
+                                              title: context.l10n.roleEmployer,
+                                              subtitle: 'Buyurtmachi, kompaniya',
+                                              icon: PhosphorIconsRegular.briefcase,
+                                              selected: _role == UserRole.employer,
+                                              onTap: () => setState(() => _role = UserRole.employer),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                SizedBox(height: gap),
+
+                                // First & Last Name Row directly on canvas with roomy stacked labels
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: _CompactFieldCard(
+                                        label: context.l10n.firstNameFieldLabel,
+                                        icon: PhosphorIconsRegular.user,
+                                        focusNode: _firstNameFocus,
+                                        child: TextFormField(
+                                          controller: _firstNameController,
+                                          focusNode: _firstNameFocus,
+                                          textCapitalization: TextCapitalization.words,
+                                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                                          decoration: _innerInputDecoration(hintText: 'Jasurbek'),
+                                          validator: (v) =>
+                                              (v == null || v.trim().isEmpty) ? context.l10n.requiredFieldError : null,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _CompactFieldCard(
+                                        label: context.l10n.lastNameFieldLabel,
+                                        icon: PhosphorIconsRegular.user,
+                                        focusNode: _lastNameFocus,
+                                        child: TextFormField(
+                                          controller: _lastNameController,
+                                          focusNode: _lastNameFocus,
+                                          textCapitalization: TextCapitalization.words,
+                                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                                          decoration: _innerInputDecoration(hintText: 'Muminov'),
+                                          validator: (v) =>
+                                              (v == null || v.trim().isEmpty) ? context.l10n.requiredFieldError : null,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                SizedBox(height: gap),
+
+                                // Phone Field Card with Live Valid Checkmark
+                                _CompactFieldCard(
+                                  label: context.l10n.phoneFieldLabel,
+                                  icon: PhosphorIconsRegular.phone,
+                                  focusNode: _phoneFocus,
+                                  trailing: _isPhoneComplete
+                                      ? const Icon(
+                                          Icons.check_circle_outline_rounded,
+                                          color: Color(0xFF16A34A),
+                                          size: 20,
+                                        )
+                                      : null,
+                                  child: TextFormField(
+                                    controller: _phoneController,
+                                    focusNode: _phoneFocus,
+                                    keyboardType: TextInputType.phone,
+                                    onChanged: (_) => setState(() {}),
+                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                                    decoration: _innerInputDecoration(hintText: '+998 90 123 45 67'),
+                                    validator: (v) {
+                                      final clean = _cleanPhone(v ?? '');
+                                      return RegExp(r'^\+998\d{9}$').hasMatch(clean)
+                                          ? null
+                                          : context.l10n.phoneFormatError;
+                                    },
+                                  ),
+                                ),
+
+                                SizedBox(height: gap),
+
+                                // Password Field Card + Live 4-Segment Strength Meter
+                                _CompactFieldCard(
+                                  label: context.l10n.passwordFieldLabel,
+                                  icon: PhosphorIconsRegular.lockSimple,
+                                  focusNode: _passwordFocus,
+                                  child: PasswordField(
+                                    controller: _passwordController,
+                                    focusNode: _passwordFocus,
+                                    labelText: context.l10n.passwordFieldLabel,
+                                    onChanged: (_) => setState(() {}),
+                                    validator: (v) =>
+                                        (v == null || v.length < 6) ? context.l10n.passwordMinLengthError : null,
+                                    decoration: _innerInputDecoration(hintText: 'Kamida 6 ta belgi'),
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                _PasswordStrengthBar(score: pwScore, hasInput: _passwordController.text.isNotEmpty),
+
+                                SizedBox(height: gap),
+
+                                // Region & District Inline Row (0 extra height growth when region is chosen)
+                                _StyledRegionDistrictPicker(
+                                  regionId: _regionId,
+                                  districtId: _districtId,
+                                  innerDecoration: _innerInputDecoration(),
+                                  onChanged: (region, district) => setState(() {
+                                    _regionId = region;
+                                    _districtId = district;
+                                    _error = null;
+                                  }),
+                                ),
+
+                                SizedBox(height: gap * 0.85),
+
+                                // Terms & Privacy Checkbox
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: Checkbox(
+                                        value: _acceptedTerms,
+                                        activeColor: const Color(0xFF0B4DBB),
+                                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+                                        onChanged: (v) => setState(() {
+                                          _acceptedTerms = v ?? false;
+                                          _error = null;
+                                        }),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text.rich(
+                                        TextSpan(
+                                          style: TextStyle(
+                                            fontSize: 11.8,
+                                            height: 1.28,
+                                            color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                          ),
+                                          children: [
+                                            TextSpan(
+                                              text: 'Foydalanish shartlari',
+                                              style: const TextStyle(
+                                                color: Color(0xFF0B4DBB),
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                              recognizer: TapGestureRecognizer()
+                                                ..onTap = () => _showLegalModal(
+                                                      title: 'Foydalanish shartlari',
+                                                      body:
+                                                          "Ishchi platformasi ish beruvchilar va ustalarni bevosita bog'laydi. E'lon va profil ma'lumotlari haqqoniy bo'lishi, boshqa foydalanuvchilarga hurmat bilan munosabatda bo'lishi shart.",
+                                                    ),
+                                            ),
+                                            const TextSpan(text: ' va '),
+                                            TextSpan(
+                                              text: 'Maxfiylik siyosati',
+                                              style: const TextStyle(
+                                                color: Color(0xFF0B4DBB),
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                              recognizer: TapGestureRecognizer()
+                                                ..onTap = () => _showLegalModal(
+                                                      title: 'Maxfiylik siyosati',
+                                                      body:
+                                                          "Sizning telefon raqamingiz, rasmlaringiz va shaxsiy ma'lumotlaringiz shifrlangan holda saqlanadi hamda ruxsatingizsiz uchinchi shaxslarga berilmaydi.",
+                                                    ),
+                                            ),
+                                            const TextSpan(text: ' bilan tanishdim va roziman'),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                if (_error != null) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    _error!,
+                                    style: TextStyle(color: cs.error, fontSize: 12, fontWeight: FontWeight.w600),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+
+                                SizedBox(height: gap),
+
+                                // Primary Gradient Submit CTA
+                                Container(
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [Color(0xFF1D63DC), Color(0xFF0B4DBB)],
+                                      begin: Alignment.centerLeft,
+                                      end: Alignment.centerRight,
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF0B4DBB).withValues(alpha: 0.28),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 5),
+                                      ),
+                                    ],
+                                  ),
+                                  child: ElevatedButton(
+                                    onPressed: _loading ? null : _submit,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.transparent,
+                                      shadowColor: Colors.transparent,
+                                      foregroundColor: Colors.white,
+                                      minimumSize: const Size.fromHeight(46),
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    ),
+                                    child: _loading
+                                        ? const SizedBox(
+                                            height: 20,
+                                            width: 20,
+                                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                          )
+                                        : Row(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  context.l10n.registerTitle,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              const Icon(Icons.arrow_forward_rounded, size: 18),
+                                            ],
+                                          ),
+                                  ),
+                                ),
+
+                                SizedBox(height: gap * 0.85),
+
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Divider(
+                                        height: 1,
+                                        color: isDark ? Colors.white12 : const Color(0xFFCBD5E1),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                                      child: Text(
+                                        'Yoki',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Divider(
+                                        height: 1,
+                                        color: isDark ? Colors.white12 : const Color(0xFFCBD5E1),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                SizedBox(height: gap * 0.85),
+
+                                // Bottom Login Link Button
+                                OutlinedButton(
+                                  onPressed: () {
+                                    if (context.canPop()) {
+                                      context.pop();
+                                    } else {
+                                      context.go('/login');
+                                    }
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(42),
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    side: BorderSide(
+                                      color: isDark ? Colors.white12 : const Color(0xFFD5E0F2),
+                                    ),
+                                    backgroundColor: isDark ? const Color(0xFF1A2230) : Colors.white.withValues(alpha: 0.9),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        PhosphorIconsRegular.user,
+                                        size: 16,
+                                        color: isDark ? Colors.white70 : const Color(0xFF475569),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          'Allaqachon hisobingiz bormi? ',
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: isDark ? Colors.white70 : const Color(0xFF334155),
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      Text(
+                                        context.l10n.loginAction,
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF0B4DBB),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.arrow_forward_rounded, size: 15, color: Color(0xFF0B4DBB)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Crisp, roomy input container with stacked top caption and compact leading icon.
+class _CompactFieldCard extends StatelessWidget {
+  const _CompactFieldCard({
+    required this.label,
+    required this.icon,
+    required this.child,
+    this.focusNode,
+    this.trailing,
+  });
+
+  final String label;
+  final IconData icon;
+  final Widget child;
+  final FocusNode? focusNode;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: focusNode?.requestFocus,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF171D28) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isDark ? Colors.white12 : const Color(0xFFD5E0F2),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: isDark ? 0.25 : 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: isDark ? Colors.white70 : const Color(0xFF475569),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                      color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                    ),
+                  ),
+                  child,
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 6),
+              trailing!,
+            ],
           ],
         ),
       ),
@@ -787,7 +882,7 @@ class _RoleChoiceCard extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           gradient: selected
               ? const LinearGradient(
@@ -797,19 +892,19 @@ class _RoleChoiceCard extends StatelessWidget {
                 )
               : null,
           color: selected ? null : (isDark ? const Color(0xFF1E2532) : const Color(0xFFF8FAFC)),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: selected
                 ? const Color(0xFF0B4DBB)
                 : (isDark ? Colors.white12 : const Color(0xFFDCE5F2)),
-            width: selected ? 1.5 : 1,
+            width: selected ? 1.4 : 1,
           ),
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: const Color(0xFF0B4DBB).withValues(alpha: 0.25),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
+                    color: const Color(0xFF0B4DBB).withValues(alpha: 0.22),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
                   ),
                 ]
               : null,
@@ -817,21 +912,21 @@ class _RoleChoiceCard extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 30,
+              height: 30,
               decoration: BoxDecoration(
                 color: selected
                     ? Colors.white.withValues(alpha: 0.2)
                     : (isDark ? Colors.white10 : Colors.white),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
                 icon,
-                size: 19,
+                size: 17,
                 color: selected ? Colors.white : (isDark ? Colors.white70 : const Color(0xFF334155)),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 7),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -841,8 +936,9 @@ class _RoleChoiceCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w800,
+                      height: 1.15,
                       color: selected ? Colors.white : (isDark ? Colors.white : const Color(0xFF0F172A)),
                     ),
                   ),
@@ -851,7 +947,7 @@ class _RoleChoiceCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 9.8,
                       color: selected
                           ? Colors.white.withValues(alpha: 0.88)
                           : (isDark ? Colors.white60 : const Color(0xFF64748B)),
@@ -862,8 +958,8 @@ class _RoleChoiceCard extends StatelessWidget {
             ),
             if (selected)
               const Padding(
-                padding: EdgeInsets.only(left: 4),
-                child: Icon(Icons.check_circle, color: Colors.white, size: 17),
+                padding: EdgeInsets.only(left: 3),
+                child: Icon(Icons.check_circle, color: Colors.white, size: 16),
               ),
           ],
         ),
@@ -873,31 +969,35 @@ class _RoleChoiceCard extends StatelessWidget {
 }
 
 class _PasswordStrengthBar extends StatelessWidget {
-  const _PasswordStrengthBar({required this.score});
+  const _PasswordStrengthBar({required this.score, required this.hasInput});
 
   final int score;
+  final bool hasInput;
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (score) {
-      <= 1 => ('Kuchsiz parol', const Color(0xFFDC2626)),
-      2 => ("O'rtacha parol", const Color(0xFFD97706)),
-      3 => ('Yaxshi parol', const Color(0xFF2563EB)),
-      _ => ('Kuchli parol', const Color(0xFF16A34A)),
-    };
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final (label, color) = !hasInput
+        ? ('Kamida 6 ta belgi', isDark ? Colors.white54 : const Color(0xFF64748B))
+        : switch (score) {
+            <= 1 => ('Kuchsiz parol', const Color(0xFFDC2626)),
+            2 => ("O'rtacha parol", const Color(0xFFD97706)),
+            3 => ('Yaxshi parol', const Color(0xFF2563EB)),
+            _ => ('Kuchli parol', const Color(0xFF16A34A)),
+          };
 
     return Row(
       children: [
         Expanded(
           child: Row(
             children: List.generate(4, (idx) {
-              final active = idx < score;
+              final active = hasInput && idx < score;
               return Expanded(
                 child: Container(
-                  height: 4,
+                  height: 3.5,
                   margin: EdgeInsets.only(right: idx < 3 ? 5 : 0),
                   decoration: BoxDecoration(
-                    color: active ? color : const Color(0xFFE2E8F0),
+                    color: active ? color : (isDark ? Colors.white12 : const Color(0xFFDCE5F2)),
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -905,16 +1005,16 @@ class _PasswordStrengthBar extends StatelessWidget {
             }),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Icon(
-          score >= 3 ? Icons.verified_user_outlined : Icons.shield_outlined,
-          size: 14,
+          score >= 3 && hasInput ? Icons.verified_user_outlined : Icons.shield_outlined,
+          size: 13,
           color: color,
         ),
         const SizedBox(width: 4),
         Text(
           label,
-          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: color),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
         ),
       ],
     );
@@ -925,55 +1025,88 @@ class _StyledRegionDistrictPicker extends ConsumerWidget {
   const _StyledRegionDistrictPicker({
     required this.regionId,
     required this.districtId,
-    required this.decorationBuilder,
+    required this.innerDecoration,
     required this.onChanged,
   });
 
   final int? regionId;
   final int? districtId;
-  final InputDecoration Function(String label, IconData icon) decorationBuilder;
+  final InputDecoration innerDecoration;
   final void Function(int? regionId, int? districtId) onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final regionsAsync = ref.watch(regionsProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        regionsAsync.when(
-          data: (regions) => DropdownButtonFormField<int>(
-            value: regionId,
-            isExpanded: true,
-            decoration: decorationBuilder(context.l10n.regionFieldLabel, PhosphorIconsRegular.mapPin),
-            items: regions
-                .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name, overflow: TextOverflow.ellipsis)))
-                .toList(),
-            onChanged: (value) => onChanged(value, null),
+    final regionWidget = _CompactFieldCard(
+      label: context.l10n.regionFieldLabel,
+      icon: PhosphorIconsRegular.mapPin,
+      child: regionsAsync.when(
+        data: (regions) => DropdownButtonFormField<int>(
+          value: regionId,
+          isExpanded: true,
+          isDense: true,
+          decoration: innerDecoration.copyWith(hintText: 'Tanlang'),
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF0F172A),
           ),
-          loading: () => const LinearProgressIndicator(),
-          error: (e, _) => Text(context.l10n.regionsLoadError(e.toString())),
+          items: regions
+              .map((r) => DropdownMenuItem(value: r.id, child: Text(r.name, overflow: TextOverflow.ellipsis)))
+              .toList(),
+          onChanged: (value) => onChanged(value, null),
         ),
-        if (regionId != null) ...[
-          const SizedBox(height: 12),
-          Consumer(
-            builder: (context, ref, _) {
-              final districtsAsync = ref.watch(districtsProvider(regionId!));
-              return districtsAsync.when(
-                data: (districts) => DropdownButtonFormField<int>(
-                  value: districts.any((d) => d.id == districtId) ? districtId : null,
-                  isExpanded: true,
-                  decoration: decorationBuilder(context.l10n.districtFieldLabel, PhosphorIconsRegular.buildings),
-                  items: districts
-                      .map((d) => DropdownMenuItem(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis)))
-                      .toList(),
-                  onChanged: (value) => onChanged(regionId, value),
-                ),
-                loading: () => const LinearProgressIndicator(),
-                error: (e, _) => Text(context.l10n.districtsLoadError(e.toString())),
-              );
-            },
+        loading: () => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 6),
+          child: LinearProgressIndicator(minHeight: 2),
+        ),
+        error: (e, _) => Text(context.l10n.regionsLoadError(e.toString()), maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    );
+
+    if (regionId == null) return regionWidget;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: regionWidget),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _CompactFieldCard(
+            label: context.l10n.districtFieldLabel,
+            icon: PhosphorIconsRegular.buildings,
+            child: Consumer(
+              builder: (context, ref, _) {
+                final districtsAsync = ref.watch(districtsProvider(regionId!));
+                return districtsAsync.when(
+                  data: (districts) => DropdownButtonFormField<int>(
+                    value: districts.any((d) => d.id == districtId) ? districtId : null,
+                    isExpanded: true,
+                    isDense: true,
+                    decoration: innerDecoration.copyWith(hintText: 'Tanlang'),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white
+                          : const Color(0xFF0F172A),
+                    ),
+                    items: districts
+                        .map((d) => DropdownMenuItem(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis)))
+                        .toList(),
+                    onChanged: (value) => onChanged(regionId, value),
+                  ),
+                  loading: () => const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
+                  error: (e, _) =>
+                      Text(context.l10n.districtsLoadError(e.toString()), maxLines: 1, overflow: TextOverflow.ellipsis),
+                );
+              },
+            ),
           ),
-        ],
+        ),
       ],
     );
   }

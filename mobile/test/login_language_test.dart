@@ -72,10 +72,11 @@ void main() {
     expect(prefs.getString('app_language'), 'russian', reason: 'the choice was not saved');
   });
 
-  testWidgets('register screen: renders role cards, phone check, password strength, and region dropdown', (tester) async {
+  testWidgets('register screen: fits viewport without scroll, shows roomy fields and inline district picker', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    tester.view.physicalSize = const Size(1080, 2400);
+    // Standard 392.7 x 800dp Android screen
+    tester.view.physicalSize = const Size(1080, 2200);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
 
@@ -83,6 +84,7 @@ void main() {
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         regionsProvider.overrideWith((ref) async => [Region(id: 1, name: 'Namangan viloyati')]),
+        districtsProvider(1).overrideWith((ref) async => [District(id: 10, name: 'Namangan tumani', regionId: 1)]),
       ],
       child: const MaterialApp(
         locale: Locale('uz'),
@@ -97,12 +99,27 @@ void main() {
     expect(find.text('Usta, mutaxassis, ijrochi'), findsOneWidget);
     expect(find.text('Buyurtmachi, kompaniya'), findsOneWidget);
 
+    final scrollableState = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    expect(scrollableState.position.maxScrollExtent, 0.0, reason: 'RegisterScreen must fit in viewport without scrolling');
+
     await tester.tap(find.text('Buyurtmachi, kompaniya'));
     await tester.pump();
 
-    final passwordFields = find.byType(TextFormField);
-    await tester.enterText(passwordFields.at(3), 'StrongPass1!');
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(2), '+998 90 123 45 67');
+    await tester.pump();
+    expect(find.byIcon(Icons.check_circle_outline_rounded), findsOneWidget);
+
+    await tester.enterText(fields.at(3), 'StrongPass1!');
     await tester.pump();
     expect(find.text('Kuchli parol'), findsOneWidget);
+
+    // Select a region and confirm District appears inline without introducing page scroll
+    await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Namangan viloyati').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<int>), findsNWidgets(2));
+    expect(scrollableState.position.maxScrollExtent, 0.0, reason: 'Selecting region should not introduce page scroll');
   });
 }

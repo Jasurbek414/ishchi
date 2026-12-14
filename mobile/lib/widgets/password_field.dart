@@ -16,6 +16,7 @@ class PasswordField extends StatefulWidget {
     this.prefixIcon,
     this.decoration,
     this.onChanged,
+    this.focusNode,
   });
 
   final TextEditingController controller;
@@ -27,6 +28,7 @@ class PasswordField extends StatefulWidget {
   final Widget? prefixIcon;
   final InputDecoration? decoration;
   final ValueChanged<String>? onChanged;
+  final FocusNode? focusNode;
 
   @override
   State<PasswordField> createState() => _PasswordFieldState();
@@ -37,18 +39,27 @@ class _PasswordFieldState extends State<PasswordField> {
 
   @override
   Widget build(BuildContext context) {
+    final isDense = widget.decoration?.isDense ?? false;
     final eyeButton = IconButton(
-      icon: Icon(_obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+      icon: Icon(
+        _obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        size: isDense ? 19 : 22,
+      ),
+      padding: isDense ? EdgeInsets.zero : null,
+      constraints: isDense ? const BoxConstraints(minWidth: 28, minHeight: 24) : null,
+      visualDensity: isDense ? VisualDensity.compact : null,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       onPressed: () => setState(() => _obscured = !_obscured),
     );
     final effectiveDecoration = (widget.decoration ?? InputDecoration(labelText: widget.labelText)).copyWith(
       prefixIcon: widget.prefixIcon ?? widget.decoration?.prefixIcon,
       suffixIcon: eyeButton,
+      suffixIconConstraints: isDense ? const BoxConstraints(minWidth: 28, minHeight: 24) : widget.decoration?.suffixIconConstraints,
     );
 
     return TextFormField(
       controller: widget.controller,
+      focusNode: widget.focusNode,
       obscureText: _obscured,
       validator: widget.validator,
       textInputAction: widget.textInputAction,
