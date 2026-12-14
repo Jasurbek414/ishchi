@@ -99,11 +99,16 @@ public class WalletService {
             throw ApiException.badRequest("Bir martada ko'pi bilan " + MAX_TOPUP.toBigInteger() + " so'm to'ldirish mumkin");
         }
         AppSettings settings = appSettingsService.getRaw();
+        if (!settings.isWalletEnabled()) {
+            throw ApiException.badRequest("Hamyon va to'lovlar tizimi hozircha o'chirilgan");
+        }
         WalletAccount wallet = getOrCreateWithLock(user);
 
         var payment = paymentGatewayService.charge(user.getId(), amount);
         if (!payment.approved()) {
-            throw ApiException.badRequest("To'lov amalga oshmadi, qaytadan urinib ko'ring");
+            throw ApiException.badRequest(
+                    "Onlayn to'lov tizimi (Payme / Click) hozircha ulanmagan. Hisobni to'ldirish uchun administratorga murojaat qiling.",
+                    "PAYMENT_GATEWAY_UNAVAILABLE");
         }
         try {
             credit(wallet, amount, TransactionType.TOPUP, "Hamyonni to'ldirish (" + payment.providerReference() + ")");
@@ -122,6 +127,9 @@ public class WalletService {
             throw ApiException.badRequest("Yulduzcha soni noldan katta bo'lishi kerak");
         }
         AppSettings settings = appSettingsService.getRaw();
+        if (!settings.isWalletEnabled()) {
+            throw ApiException.badRequest("Pullik hamyon tizimi hozircha o'chirilgan");
+        }
         if (!settings.isStarsEnabled()) {
             throw ApiException.badRequest("Yulduzchalar tizimi vaqtincha o'chirilgan");
         }

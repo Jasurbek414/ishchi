@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api_exception.dart';
 import '../core/formatters.dart';
 import '../core/theme.dart';
 import '../l10n/l10n_x.dart';
 import '../models/wallet.dart';
+import '../state/app_settings_provider.dart';
 import '../state/wallet_provider.dart';
 import '../widgets/async_view.dart';
 import '../widgets/empty_state.dart';
@@ -19,12 +21,11 @@ class WalletScreen extends ConsumerStatefulWidget {
 }
 
 class _WalletScreenState extends ConsumerState<WalletScreen> {
-  bool _topUpBusy = false;
   bool _buyStarsBusy = false;
   int _historyTab = 0; // 0 = Yulduzchalar, 1 = Pul
 
   Future<void> _openTopUpSheet() async {
-    final amount = await showModalBottomSheet<num>(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -33,20 +34,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       ),
       builder: (_) => const _TopUpSheet(),
     );
-    if (amount == null) return;
-    setState(() => _topUpBusy = true);
-    try {
-      await ref.read(walletProvider.notifier).topUp(amount);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.walletTopUpSuccess(Formatters.money(context, amount)))),
-        );
-      }
-    } on ApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-    } finally {
-      if (mounted) setState(() => _topUpBusy = false);
-    }
   }
 
   Future<void> _openBuyStarsSheet(Wallet wallet) async {
@@ -81,14 +68,35 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final settings = ref.watch(appSettingsProvider).valueOrNull;
+    final showMoney = settings?.walletEnabled ?? false;
+    final showStars = settings?.starsEnabled ?? false;
+
+    if (!showMoney && !showStars) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Balans va Yulduzchalar')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: EmptyState(
+              icon: PhosphorIconsRegular.wallet,
+              message: "Pullik tizim va hamyon hozircha o'chirilgan — platformadan bepul foydalanishingiz mumkin.",
+            ),
+          ),
+        ),
+      );
+    }
+
     final walletAsync = ref.watch(walletProvider);
     final transactionsAsync = ref.watch(walletTransactionsProvider);
     final starTransactionsAsync = ref.watch(starTransactionsProvider);
+    final activeTab = (!showStars && showMoney) ? 1 : ((showStars && !showMoney) ? 0 : _historyTab);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Balans va Yulduzchalar')),
       body: RefreshIndicator(
         onRefresh: () async {
+          ref.invalidate(appSettingsProvider);
           ref.invalidate(walletProvider);
           ref.invalidate(walletTransactionsProvider);
           ref.invalidate(starTransactionsProvider);
@@ -105,40 +113,45 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 children: [
                   _DualBalanceSection(
                     wallet: wallet,
-                    topUpBusy: _topUpBusy,
+                    showMoney: showMoney,
+                    showStars: showStars,
                     buyStarsBusy: _buyStarsBusy,
                     onTopUp: _openTopUpSheet,
                     onBuyStars: () => _openBuyStarsSheet(wallet),
                   ),
-                  const SizedBox(height: 18),
-                  _EarnStarsGuideCard(wallet: wallet),
+                  if (showStars) ...[
+                    const SizedBox(height: 18),
+                    _EarnStarsGuideCard(wallet: wallet),
+                  ],
                 ],
               ),
             ),
             const SizedBox(height: 22),
-            Row(
-              children: [
-                Expanded(
-                  child: _HistorySwitchTab(
-                    label: 'Yulduzchalar tarixi',
-                    icon: Icons.star_rounded,
-                    selected: _historyTab == 0,
-                    onTap: () => setState(() => _historyTab = 0),
+            if (showStars && showMoney) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: _HistorySwitchTab(
+                      label: 'Yulduzchalar tarixi',
+                      icon: Icons.star_rounded,
+                      selected: activeTab == 0,
+                      onTap: () => setState(() => _historyTab = 0),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _HistorySwitchTab(
-                    label: 'Pul tarixi',
-                    icon: PhosphorIconsRegular.wallet,
-                    selected: _historyTab == 1,
-                    onTap: () => setState(() => _historyTab = 1),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _HistorySwitchTab(
+                      label: 'Pul tarixi',
+                      icon: PhosphorIconsRegular.wallet,
+                      selected: activeTab == 1,
+                      onTap: () => setState(() => _historyTab = 1),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (_historyTab == 0)
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (activeTab == 0)
               AsyncView(
                 value: starTransactionsAsync,
                 onRetry: () => ref.invalidate(starTransactionsProvider),
@@ -187,23 +200,25 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
 class _DualBalanceSection extends StatelessWidget {
   const _DualBalanceSection({
     required this.wallet,
-    required this.topUpBusy,
+    required this.showMoney,
+    required this.showStars,
     required this.buyStarsBusy,
     required this.onTopUp,
     required this.onBuyStars,
   });
 
   final Wallet wallet;
-  final bool topUpBusy;
+  final bool showMoney;
+  final bool showStars;
   final bool buyStarsBusy;
   final VoidCallback onTopUp;
   final VoidCallback onBuyStars;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Column(
       children: [
+        if (showStars) ...[
         // Star Balance Hero Card
         Container(
           width: double.infinity,
@@ -268,34 +283,38 @@ class _DualBalanceSection extends StatelessWidget {
                     : "Faollik, chat va identifikatsiya orqali yulduzcha yig'ing",
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.92), fontSize: 12),
               ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: buyStarsBusy || !wallet.starsEnabled ? null : onBuyStars,
-                  icon: buyStarsBusy
-                      ? const SizedBox(
-                          height: 16,
-                          width: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFB45309)),
-                        )
-                      : const Icon(Icons.auto_awesome_rounded, color: Color(0xFFB45309), size: 19),
-                  label: const Text('Pulga yulduzcha sotib olish'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFFB45309),
-                    minimumSize: const Size.fromHeight(46),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              if (showMoney) ...[
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: buyStarsBusy || !wallet.starsEnabled ? null : onBuyStars,
+                    icon: buyStarsBusy
+                        ? const SizedBox(
+                            height: 16,
+                            width: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFB45309)),
+                          )
+                        : const Icon(Icons.auto_awesome_rounded, color: Color(0xFFB45309), size: 19),
+                    label: const Text('Pulga yulduzcha sotib olish'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFFB45309),
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        // Money Balance Hero Card
-        Container(
+        if (showStars && showMoney) const SizedBox(height: 12),
+        ],
+        if (showMoney)
+          // Money Balance Hero Card
+          Container(
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -342,14 +361,8 @@ class _DualBalanceSection extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: topUpBusy ? null : onTopUp,
-                  icon: topUpBusy
-                      ? SizedBox(
-                          height: 16,
-                          width: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: cs.primary),
-                        )
-                      : Icon(PhosphorIcons.plusCircle(), color: const Color(0xFF0B4DBB), size: 19),
+                  onPressed: onTopUp,
+                  icon: Icon(PhosphorIcons.plusCircle(), color: const Color(0xFF0B4DBB), size: 19),
                   label: Text(context.l10n.walletTopUpAction),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
@@ -806,77 +819,78 @@ class _BuyStarsSheetState extends State<_BuyStarsSheet> {
   }
 }
 
-class _TopUpSheet extends StatefulWidget {
+class _TopUpSheet extends ConsumerWidget {
   const _TopUpSheet();
 
   @override
-  State<_TopUpSheet> createState() => _TopUpSheetState();
-}
-
-class _TopUpSheetState extends State<_TopUpSheet> {
-  final _controller = TextEditingController();
-  static const _presets = [50000, 100000, 200000, 500000];
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final settings = ref.watch(appSettingsProvider).valueOrNull;
+    final tg = settings?.supportTelegram?.trim();
+    final phone = settings?.supportPhone?.trim();
+
     return SafeArea(
       top: false,
       child: Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: bottomInset > 0 ? bottomInset + 12 : bottomPadding + 20,
-        ),
+        padding: EdgeInsets.fromLTRB(20, 20, 20, bottomPadding + 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(context.l10n.walletTopUpAction, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text(
-              context.l10n.walletTopUpNotice,
-              style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, fontStyle: FontStyle.italic),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0B4DBB).withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(PhosphorIconsRegular.creditCard, color: const Color(0xFF0B4DBB), size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    context.l10n.walletTopUpAction,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Text(
+                "Onlayn to'lov tizimi (Payme / Click / Uzum) tez orada ishga tushiriladi. Hozircha hisobni faqat rasmiy to'lov tasdiqlangandan so'ng administrator orqali to'ldirish mumkin.",
+                style: TextStyle(fontSize: 13.5, height: 1.45),
+              ),
             ),
             const SizedBox(height: 16),
-            TextField(
-              controller: _controller,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: context.l10n.amountSomLabel),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _presets.map((p) {
-                return ActionChip(
-                  label: Text(Formatters.money(context, p)),
-                  onPressed: () => setState(() => _controller.text = p.toString()),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: () {
-                final amount = num.tryParse(_controller.text.trim());
-                if (amount == null || amount < 1000) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(context.l10n.minAmountError)),
-                  );
-                  return;
-                }
-                Navigator.of(context).pop(amount);
-              },
-              child: Text(context.l10n.walletConfirmTopUpAction),
+            if (tg != null && tg.isNotEmpty) ...[
+              FilledButton.icon(
+                onPressed: () {
+                  final clean = tg.startsWith('@') ? tg.substring(1) : tg;
+                  launchUrl(Uri.parse('https://t.me/$clean'), mode: LaunchMode.externalApplication);
+                },
+                icon: Icon(PhosphorIconsRegular.paperPlaneTilt, size: 18),
+                label: Text('Administratorga yozish (@${tg.replaceFirst('@', '')})'),
+              ),
+              const SizedBox(height: 8),
+            ] else if (phone != null && phone.isNotEmpty) ...[
+              FilledButton.icon(
+                onPressed: () => launchUrl(Uri.parse('tel:$phone')),
+                icon: Icon(PhosphorIconsRegular.phone, size: 18),
+                label: Text("Qo'llab-quvvatlash: $phone"),
+              ),
+              const SizedBox(height: 8),
+            ],
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(context.l10n.commonClose),
             ),
           ],
         ),

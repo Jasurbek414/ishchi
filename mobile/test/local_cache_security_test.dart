@@ -1,9 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ishchi/core/api_client.dart';
 import 'package:ishchi/core/local_cache.dart';
 import 'package:ishchi/models/auth_models.dart';
+import 'package:ishchi/state/core_providers.dart';
+import 'package:ishchi/state/theme_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 String _fakeJwt(int expEpochSeconds) {
@@ -57,5 +61,27 @@ void main() {
     expect(p.showOnlineStatus, isFalse);
     expect(p.hidePhoneInSearch, isTrue);
     expect(p.toJson()['hidePhoneInSearch'], isTrue);
+  });
+
+  test('AppThemeState defaults to ThemeMode.light to avoid dark->white startup flash', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final cache = LocalCache(prefs);
+    await cache.writeSharedMap('app_settings_v1', {
+      'defaultThemeMode': 'LIGHT',
+      'defaultSeedColor': '#2563EB',
+    });
+
+    final container = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+
+    const def = AppThemeState();
+    expect(def.themeMode, ThemeMode.light);
+
+    final state = container.read(themeProvider);
+    expect(state.themeMode, ThemeMode.light);
+    expect(state.seedColor, const Color(0xFF2563EB));
   });
 }

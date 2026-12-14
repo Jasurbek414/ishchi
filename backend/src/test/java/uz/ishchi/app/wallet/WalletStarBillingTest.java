@@ -67,6 +67,7 @@ class WalletStarBillingTest {
         ReflectionTestUtils.setField(wallet, "id", 100L);
 
         settings = new AppSettings();
+        settings.setWalletEnabled(true);
         settings.setStarsEnabled(true);
         settings.setStarPriceUzs(new BigDecimal("100.00"));
         settings.setRegistrationBonusStars(50L);
@@ -156,5 +157,36 @@ class WalletStarBillingTest {
                 TransactionType.JOB_VIEW_FEE, StarTransactionType.JOB_VIEW_FEE, "unlock 3"))
                 .isInstanceOf(ApiException.class)
                 .hasFieldOrPropertyWithValue("code", "INSUFFICIENT_BALANCE");
+    }
+
+    @Test
+    void defaultPaymentGatewayRejectsSelfTopUpAndPreservesBalance() {
+        var realGuard = new MockPaymentGatewayService(false);
+        var strictWalletService = new WalletService(
+                walletAccountRepository,
+                walletTransactionRepository,
+                starTransactionRepository,
+                userRepository,
+                realGuard,
+                workerProfileRepository,
+                employerProfileRepository,
+                appSettingsService
+        );
+
+        assertThat(realGuard.charge(42L, new BigDecimal("500000")).approved()).isFalse();
+        assertThatThrownBy(() -> strictWalletService.topUp(user, new BigDecimal("500000")))
+                .isInstanceOf(ApiException.class)
+                .hasFieldOrPropertyWithValue("code", "PAYMENT_GATEWAY_UNAVAILABLE");
+        assertThat(wallet.getBalance()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void topUpAndStarPurchaseRejectWhenWalletDisabled() {
+        settings.setWalletEnabled(false);
+
+        assertThatThrownBy(() -> walletService.topUp(user, new BigDecimal("100000")))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> walletService.purchaseStars(user, 10L))
+                .isInstanceOf(ApiException.class);
     }
 }

@@ -128,7 +128,9 @@ class ProfileScreen extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final profileAsync = ref.watch(profileProvider);
     final appSettings = ref.watch(appSettingsProvider).valueOrNull;
-    final showWallet = (appSettings?.walletEnabled ?? false) || (appSettings?.starsEnabled ?? true);
+    final showMoneyWallet = appSettings?.walletEnabled ?? false;
+    final showStars = appSettings?.starsEnabled ?? false;
+    final showWallet = showMoneyWallet || showStars;
     final walletAsync = showWallet ? ref.watch(walletProvider) : null;
 
     return Scaffold(
@@ -320,7 +322,11 @@ class ProfileScreen extends ConsumerWidget {
                     ],
                     if (showWallet) ...[
                       const SizedBox(height: 14),
-                      _WalletCard(walletAsync: walletAsync!),
+                      _WalletCard(
+                        walletAsync: walletAsync!,
+                        showMoney: showMoneyWallet,
+                        showStars: showStars,
+                      ),
                     ],
                     const SizedBox(height: 12),
                     const _PublicAnnouncementBanner(),
@@ -432,13 +438,19 @@ class ProfileScreen extends ConsumerWidget {
                           ),
                           const Divider(height: 1),
                         ],
-                        _MenuTile(
-                          icon: PhosphorIcons.wallet(),
-                          label: "To'lovlar va balans",
-                          subtitle: "Yulduzcha, pul balansi va xaridlar",
-                          onTap: () => context.push('/profile/wallet'),
-                        ),
-                        const Divider(height: 1),
+                        if (showWallet) ...[
+                          _MenuTile(
+                            icon: PhosphorIcons.wallet(),
+                            label: "To'lovlar va balans",
+                            subtitle: showMoneyWallet && showStars
+                                ? "Yulduzcha, pul balansi va xaridlar"
+                                : showStars
+                                    ? "Yulduzcha balansi va bonuslar"
+                                    : "Pul balansi va to'lovlar tarixi",
+                            onTap: () => context.push('/profile/wallet'),
+                          ),
+                          const Divider(height: 1),
+                        ],
                         _MenuTile(
                           icon: PhosphorIcons.bell(),
                           label: 'Bildirishnomalar',
@@ -536,15 +548,26 @@ class ProfileScreen extends ConsumerWidget {
 }
 
 class _WalletCard extends ConsumerWidget {
-  const _WalletCard({required this.walletAsync});
+  const _WalletCard({
+    required this.walletAsync,
+    required this.showMoney,
+    required this.showStars,
+  });
 
   final AsyncValue walletAsync;
+  final bool showMoney;
+  final bool showStars;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final hsl = HSLColor.fromColor(cs.primary);
     final lighter = hsl.withLightness((hsl.lightness + 0.20).clamp(0.0, 1.0)).toColor();
+    final title = showMoney && showStars
+        ? 'Pul va Yulduzcha balansi'
+        : showStars
+            ? 'Yulduzcha balansi'
+            : context.l10n.walletBalanceLabel;
 
     return GestureDetector(
       onTap: () => context.push('/profile/wallet'),
@@ -573,7 +596,7 @@ class _WalletCard extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Pul va Yulduzcha balansi', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                  Text(title, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
                   const SizedBox(height: 3),
                   walletAsync.when(
                     data: (wallet) => Wrap(
@@ -581,28 +604,30 @@ class _WalletCard extends ConsumerWidget {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          Formatters.money(context, wallet.balance),
-                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
+                        if (showMoney)
+                          Text(
+                            Formatters.money(context, wallet.balance),
+                            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.star_rounded, color: Color(0xFFFDE68A), size: 15),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${wallet.starsBalance} ★',
-                                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
-                              ),
-                            ],
+                        if (showStars)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.star_rounded, color: Color(0xFFFDE68A), size: 15),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${wallet.starsBalance} ★',
+                                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
                       ],
                     ),
                     loading: () => const SizedBox(

@@ -16,7 +16,15 @@ export function AppSettingsProvider({ children }) {
   useEffect(() => { refresh().catch(() => {}); }, [refresh]);
 
   return (
-    <AppSettingsContext.Provider value={{ settings, error, refresh, walletEnabled: settings?.walletEnabled ?? false }}>
+    <AppSettingsContext.Provider
+      value={{
+        settings,
+        error,
+        refresh,
+        walletEnabled: settings?.walletEnabled ?? false,
+        starsEnabled: settings?.starsEnabled ?? false,
+      }}
+    >
       {children}
     </AppSettingsContext.Provider>
   );

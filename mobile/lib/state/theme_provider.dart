@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/design_tokens.dart';
+import '../core/local_cache.dart';
 import 'core_providers.dart';
 
 // ─── Mavzu holati ────────────────────────────────────────────────────────────
@@ -9,7 +10,7 @@ import 'core_providers.dart';
 class AppThemeState {
   const AppThemeState({
     this.seedColor = DesignTokens.primary,
-    this.themeMode = ThemeMode.system,
+    this.themeMode = ThemeMode.light,
   });
 
   final Color seedColor;
@@ -66,10 +67,18 @@ class ThemeNotifier extends Notifier<AppThemeState> {
     final colorValue = prefs.getInt(_kSeedColorKey);
     final modeStr = prefs.getString(_kThemeModeKey);
 
-    // No local choice saved yet — only fetch once on fresh install
+    // No local choice saved yet — apply cached server defaults synchronously if available,
+    // and only fetch once on fresh install so startup never flashes dark -> white.
     if (colorValue == null && modeStr == null) {
+      final cachedSettings = LocalCache(prefs).readSharedMap('app_settings_v1');
+      final initialColor = cachedSettings != null
+          ? (_parseHexColor(cachedSettings['defaultSeedColor']?.toString() ?? '') ?? DesignTokens.primary)
+          : DesignTokens.primary;
+      final initialMode = cachedSettings != null
+          ? _parseThemeMode(cachedSettings['defaultThemeMode']?.toString() ?? 'LIGHT')
+          : ThemeMode.light;
       _loadServerDefaults();
-      return const AppThemeState();
+      return AppThemeState(seedColor: initialColor, themeMode: initialMode);
     }
 
     return AppThemeState(
