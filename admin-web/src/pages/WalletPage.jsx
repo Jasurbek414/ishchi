@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api, ApiError } from '../api/client.js';
 import { useAppSettings } from '../settings/AppSettingsContext.jsx';
 
@@ -14,9 +15,11 @@ const TX_TYPE_LABELS = {
 };
 
 export default function WalletPage() {
+  const location = useLocation();
+  const isStarsTab = location.search === '?tab=stars';
   return (
     <div>
-      <h1>Hamyon</h1>
+      <h1>{isStarsTab ? 'Yulduzli balans va pullik tizim' : 'Moliya va balanslar'}</h1>
       <WalletFeatureToggle />
       <PaidServicesSettingsCard />
       <TransactionsLedgerCard />
@@ -56,7 +59,7 @@ function TransactionsLedgerCard() {
       <div className="toolbar">
         <input
           type="text"
-          className="input min-w-[200px]"
+          className="input w-full sm:w-auto sm:min-w-[200px]"
           placeholder="Ism yoki telefon bo'yicha qidirish..."
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}

@@ -91,7 +91,7 @@ export default function JobsPage() {
       <div className="toolbar">
         <input
           type="text"
-          className="input min-w-[220px]"
+          className="input w-full sm:w-auto sm:min-w-[220px]"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Sarlavha, ish beruvchi yoki telefon bo'yicha qidirish..."

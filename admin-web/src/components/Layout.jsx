@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../api/client.js';
 import {
@@ -11,16 +11,19 @@ import {
   Flag,
   Headphones,
   HelpCircle,
+  Home,
+  Image,
   LayoutDashboard,
-  LayoutTemplate,
   LogOut,
   Map,
   Megaphone,
   Menu,
   MessageSquare,
+  Newspaper,
   Search,
   Send,
   Settings,
+  Star,
   Tags,
   Users,
   Wallet,
@@ -31,6 +34,7 @@ import ThemeToggle from './ThemeToggle.jsx';
 export default function Layout() {
   const { logout, isOperator } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const searchRef = useRef(null);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -123,9 +127,21 @@ export default function Layout() {
       badge: chatCount > 0 ? chatCount : null,
       badgeTone: 'danger',
     },
-    { to: '/wallet', label: 'Moliya va balanslar', icon: Wallet },
+    {
+      to: '/wallet',
+      label: 'Moliya va balanslar',
+      icon: Wallet,
+      isMatch: () => location.pathname === '/wallet' && location.search !== '?tab=stars',
+    },
+    {
+      to: '/wallet?tab=stars',
+      label: 'Yulduzli balans',
+      icon: Star,
+      isMatch: () => location.pathname === '/wallet' && location.search === '?tab=stars',
+    },
+    { to: '/landing', label: 'Galereya va Stories', icon: Image },
+    { to: '/notifications', label: 'Yangiliklar', icon: Newspaper },
     { to: '/promo-banners', label: 'Reklama va aksiyalar', icon: Megaphone },
-    { to: '/notifications', label: 'Yangiliklar', icon: Bell },
     {
       to: '/reports',
       label: 'Shikoyatlar va moderatsiya',
@@ -133,11 +149,10 @@ export default function Layout() {
       badge: reportCount > 0 ? reportCount : null,
       badgeTone: 'danger',
     },
-    { to: '/map', label: 'Hududlar xaritasi', icon: Map },
+    { to: '/map', label: 'Hududlar va kasblar', icon: Home },
     { to: '/professions', label: 'Kasblar katalogi', icon: Tags },
     { to: '/analytics', label: 'Hisobotlar va analitika', icon: BarChart3 },
     { to: '/telegram', label: 'Telegram bot', icon: Send },
-    { to: '/landing', label: 'Landing va Galereya', icon: LayoutTemplate },
     { to: '/settings', label: 'Sozlamalar', icon: Settings },
   ];
 
@@ -194,14 +209,15 @@ export default function Layout() {
               to={item.to}
               end={item.end}
               onClick={() => onNavigate?.()}
-              className={({ isActive }) =>
-                [
+              className={({ isActive }) => {
+                const active = item.isMatch ? item.isMatch() : isActive;
+                return [
                   'flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold no-underline transition-all duration-150',
-                  isActive
+                  active
                     ? 'bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white shadow-[0_6px_18px_rgba(37,99,235,0.35)]'
                     : 'text-slate-300 hover:bg-white/10 hover:text-white',
-                ].join(' ')
-              }
+                ].join(' ');
+              }}
             >
               <item.icon size={17} strokeWidth={2.05} className="shrink-0 opacity-90" />
               <span className="flex-1 truncate">{item.label}</span>
@@ -225,7 +241,7 @@ export default function Layout() {
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
             <div className="min-w-0">
               <div className="text-[12.5px] font-bold text-white truncate">Ishchi Platformasi</div>
-              <div className="text-[11px] text-slate-400">v1.0.0 · Jonli rejim</div>
+              <div className="text-[11px] text-slate-400">v1.0.0</div>
             </div>
           </div>
         </div>
@@ -236,34 +252,34 @@ export default function Layout() {
   return (
     <div className="app-shell">
       <div className="flex flex-1 min-h-0 overflow-hidden">
-        <aside className="w-[254px] shrink-0 max-[900px]:hidden h-full">
+        <aside className="hidden lg:block w-[228px] xl:w-[254px] shrink-0 h-full">
           {renderSidebarContent()}
         </aside>
 
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 flex min-[901px]:hidden">
+          <div className="fixed inset-0 z-50 flex lg:hidden">
             <div className="fixed inset-0 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
-            <div className="relative w-[270px] h-full z-10 shadow-2xl">
+            <div className="relative w-[min(272px,84vw)] h-full z-10 shadow-2xl">
               {renderSidebarContent(() => setMobileMenuOpen(false))}
             </div>
           </div>
         )}
 
         <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-          <header className="h-[64px] shrink-0 bg-surface border-b border-line px-4 lg:px-6 flex items-center justify-between gap-3 z-20">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
+          <header className="h-[62px] shrink-0 bg-surface border-b border-line px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 z-20">
+            <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="min-[901px]:hidden p-2 rounded-xl border border-line bg-surface text-text cursor-pointer"
+                className="lg:hidden p-2 rounded-xl border border-line bg-surface text-text cursor-pointer shrink-0"
                 aria-label="Menyu"
               >
                 <Menu size={19} />
               </button>
 
               {!isOperator && (
-                <div className="relative flex-1 max-w-[460px]">
-                  <div className="flex items-center gap-2 bg-bg border border-line rounded-xl px-3 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 transition-all">
+                <div className="relative flex-1 max-w-[490px] min-w-0">
+                  <div className="flex items-center gap-2 bg-bg border border-line rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 transition-all">
                     <Search size={16} className="text-text-secondary shrink-0" />
                     <input
                       ref={searchRef}
@@ -275,7 +291,7 @@ export default function Layout() {
                         setSearchOpen(true);
                       }}
                       placeholder="Foydalanuvchi, buyurtma, telefon raqam bo'yicha qidirish..."
-                      className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13.5px] text-text placeholder:text-text-secondary"
+                      className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[13px] sm:text-[13.5px] text-text placeholder:text-text-secondary"
                     />
                     {query ? (
                       <button
@@ -284,12 +300,12 @@ export default function Layout() {
                           setQuery('');
                           setSearchResults({ users: [], jobs: [] });
                         }}
-                        className="p-0.5 bg-transparent border-0 text-text-secondary cursor-pointer"
+                        className="p-0.5 bg-transparent border-0 text-text-secondary cursor-pointer shrink-0"
                       >
                         <X size={14} />
                       </button>
                     ) : (
-                      <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-text-secondary">
+                      <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-semibold text-text-secondary shrink-0">
                         <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line text-[10.5px]">Ctrl</kbd>
                         <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line text-[10.5px]">K</kbd>
                       </span>
@@ -297,7 +313,7 @@ export default function Layout() {
                   </div>
 
                   {searchOpen && query.trim().length >= 2 && (
-                    <div className="absolute left-0 right-0 top-[calc(100%+6px)] bg-surface border border-line rounded-2xl shadow-xl p-2 z-50 max-h-[380px] overflow-y-auto">
+                    <div className="absolute left-0 top-[calc(100%+6px)] w-[min(490px,calc(100vw-24px))] bg-surface border border-line rounded-2xl shadow-xl p-2 z-50 max-h-[380px] overflow-y-auto">
                       {searching && (
                         <div className="px-3 py-4 text-center text-[13px] text-text-secondary">Qidirilmoqda...</div>
                       )}
@@ -389,7 +405,7 @@ export default function Layout() {
                   </button>
 
                   {alertsOpen && (
-                    <div className="absolute right-0 top-[calc(100%+8px)] w-[300px] bg-surface border border-line rounded-2xl shadow-xl p-3 z-50">
+                    <div className="absolute right-0 top-[calc(100%+8px)] w-[min(310px,calc(100vw-24px))] bg-surface border border-line rounded-2xl shadow-xl p-3 z-50">
                       <div className="flex items-center justify-between mb-2">
                         <strong className="text-[13.5px] text-text">Kutilayotgan vazifalar</strong>
                         <span className="badge badge-danger">{totalAlertCount} ta</span>
@@ -463,12 +479,12 @@ export default function Layout() {
                     setProfileMenuOpen((v) => !v);
                     setAlertsOpen(false);
                   }}
-                  className="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-xl border border-line bg-surface hover:bg-bg cursor-pointer"
+                  className="flex items-center gap-2 pl-1 pr-1.5 py-1 rounded-xl border-0 bg-transparent hover:bg-bg cursor-pointer"
                 >
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#3B82F6] to-[#1D4ED8] text-white font-extrabold text-[13px] flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#6366F1] to-[#2563EB] text-white font-extrabold text-[13px] flex items-center justify-center shrink-0">
                     {isOperator ? 'O' : 'A'}
                   </div>
-                  <div className="hidden md:block text-left leading-tight">
+                  <div className="hidden sm:block text-left leading-tight">
                     <div className="text-[13px] font-bold text-text">
                       {isOperator ? 'Operator' : 'Admin'}
                     </div>
@@ -476,7 +492,7 @@ export default function Layout() {
                       {isOperator ? 'Dispetcher' : 'Superadmin'}
                     </div>
                   </div>
-                  <ChevronDown size={14} className="text-text-secondary" />
+                  <ChevronDown size={14} className="text-text-secondary hidden sm:block" />
                 </button>
 
                 {profileMenuOpen && (
@@ -536,7 +552,7 @@ export default function Layout() {
       </div>
 
       <nav className="bottom-nav">
-        {navItems.slice(0, 6).map((item) => (
+        {navItems.slice(0, 4).map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
@@ -544,9 +560,17 @@ export default function Layout() {
             className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}
           >
             <item.icon size={18} strokeWidth={2.1} />
-            {item.label}
+            <span className="truncate max-w-full">{item.label.split(' ')[0]}</span>
           </NavLink>
         ))}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="nav-link bg-transparent border-0 cursor-pointer"
+        >
+          <Menu size={18} strokeWidth={2.1} />
+          <span>Menyu</span>
+        </button>
       </nav>
     </div>
   );
