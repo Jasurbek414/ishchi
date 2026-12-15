@@ -14,8 +14,10 @@ import 'package:ishchi/data/employer_repository.dart';
 import 'package:ishchi/data/job_repository.dart';
 import 'package:ishchi/data/worker_repository.dart';
 import 'package:ishchi/l10n/gen/app_localizations.dart';
+import 'package:ishchi/models/enums.dart';
 import 'package:ishchi/models/employer.dart';
 import 'package:ishchi/models/job.dart';
+import 'package:ishchi/models/page_response.dart';
 import 'package:ishchi/models/profile.dart';
 import 'package:ishchi/models/worker.dart';
 import 'package:ishchi/screens/employer/workers_map_screen.dart';
@@ -34,11 +36,46 @@ class _Workers extends WorkerRepository {
   _Workers(this.items) : super(ApiClient(TokenStorage()));
   final List<Worker> items;
   @override
+  Future<PageResponse<Worker>> search({
+    int? regionId,
+    int? districtId,
+    int? professionId,
+    int? minExperience,
+    String? search,
+    WorkPreference? workPreference,
+    bool? availableToday,
+    bool? emergency,
+    int page = 0,
+    int size = 20,
+  }) async =>
+      PageResponse(
+        content: items,
+        page: page,
+        size: size,
+        totalElements: items.length,
+        totalPages: 1,
+        last: true,
+      );
+  @override
   Future<List<Worker>> mapSearch({int? regionId, int? professionId, double? latitude, double? longitude, double? radiusDegrees}) async => items;
 }
 
 class _ThrowingWorkers extends WorkerRepository {
   _ThrowingWorkers() : super(ApiClient(TokenStorage()));
+  @override
+  Future<PageResponse<Worker>> search({
+    int? regionId,
+    int? districtId,
+    int? professionId,
+    int? minExperience,
+    String? search,
+    WorkPreference? workPreference,
+    bool? availableToday,
+    bool? emergency,
+    int page = 0,
+    int size = 20,
+  }) async =>
+      throw Exception('boom');
   @override
   Future<List<Worker>> mapSearch({int? regionId, int? professionId, double? latitude, double? longitude, double? radiusDegrees}) async =>
       throw Exception('boom');
@@ -47,6 +84,31 @@ class _ThrowingWorkers extends WorkerRepository {
 class _Jobs extends JobRepository {
   _Jobs(this.items) : super(ApiClient(TokenStorage()));
   final List<Job> items;
+  @override
+  Future<PageResponse<Job>> search({
+    int? regionId,
+    int? districtId,
+    int? professionId,
+    JobType? jobType,
+    num? minPayment,
+    num? maxPayment,
+    JobStatus? status,
+    String? search,
+    String sort = 'newest',
+    int? nearRegionId,
+    int? nearDistrictId,
+    bool? urgent,
+    int page = 0,
+    int size = 20,
+  }) async =>
+      PageResponse(
+        content: items,
+        page: page,
+        size: size,
+        totalElements: items.length,
+        totalPages: 1,
+        last: true,
+      );
   @override
   Future<List<Job>> mapSearch({int? regionId, int? professionId, double? latitude, double? longitude, double? radiusDegrees, int? employerId, bool urgentOnly = false}) async => items;
 }

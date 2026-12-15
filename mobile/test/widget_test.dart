@@ -21,5 +21,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('Ishchi'), findsOneWidget);
+
+    // Let AuthNotifier._restore()'s 220ms splash timer complete cleanly before test teardown.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
   });
 }
