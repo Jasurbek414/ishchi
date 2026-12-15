@@ -12,9 +12,9 @@ import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import uz.ishchi.app.chat.ChatMessageType;
 import uz.ishchi.app.chat.dto.ChatMessageDto;
 import uz.ishchi.app.chat.ws.ChatPresenceService;
-import uz.ishchi.app.common.ChatMessageType;
 import uz.ishchi.app.common.Role;
 import uz.ishchi.app.user.User;
 import uz.ishchi.app.user.UserRepository;
@@ -100,11 +100,11 @@ class ChatPresenceTypingTest {
         presenceService.registerSession(20L, session2);
 
         ChatMessageDto senderDto = new ChatMessageDto(
-                1L, 99L, 10L, "Ishchi", true, ChatMessageType.TEXT,
-                "Salom", null, null, null, null, null, false, false, Instant.now(), null);
+                1L, 99L, 10L, true, ChatMessageType.TEXT,
+                "Salom", null, null, null, null, false, false, false, null, null, null, Instant.now());
         ChatMessageDto peerDto = new ChatMessageDto(
-                1L, 99L, 10L, "Ishchi", false, ChatMessageType.TEXT,
-                "Salom", null, null, null, null, null, false, false, Instant.now(), null);
+                1L, 99L, 10L, false, ChatMessageType.TEXT,
+                "Salom", null, null, null, null, false, false, false, null, null, null, Instant.now());
 
         presenceService.pushMessageAfterCommit(99L, 10L, senderDto, 20L, peerDto);
 
