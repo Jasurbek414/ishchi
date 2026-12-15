@@ -17,7 +17,7 @@ class ProfileNotifier extends AsyncNotifier<Profile> {
     final userId = auth.userId;
     final role = auth.role;
     if (auth.status != AuthStatus.authenticated || userId == null || role == null) {
-      throw const ApiException('Tizimga kirish talab qilinadi');
+      throw ApiException('Tizimga kirish talab qilinadi');
     }
     Profile? cached;
     try {

@@ -20,6 +20,7 @@ import '../../widgets/map/location_preview.dart';
 import '../../widgets/report_sheet.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/trust_badges.dart';
+import '../../widgets/unlock_job_sheet.dart';
 import '../../widgets/user_avatar.dart';
 
 class JobDetailScreen extends ConsumerWidget {

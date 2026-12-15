@@ -14,7 +14,7 @@ class WalletNotifier extends AsyncNotifier<Wallet> {
     final auth = ref.watch(authNotifierProvider.select((s) => (status: s.status, userId: s.userId)));
     final userId = auth.userId;
     if (auth.status != AuthStatus.authenticated || userId == null) {
-      throw const ApiException('Tizimga kirish talab qilinadi');
+      throw ApiException('Tizimga kirish talab qilinadi');
     }
     Wallet? cached;
     try {
