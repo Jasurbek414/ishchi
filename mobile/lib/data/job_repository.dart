@@ -150,6 +150,9 @@ class JobRepository {
     double? latitude,
     double? longitude,
     bool? urgent,
+    bool clearStartDate = false,
+    bool clearDuration = false,
+    bool clearLocation = false,
   }) async {
     final res = await _client.patch('/jobs/$id', data: {
       if (title != null) 'title': title,
@@ -167,6 +170,9 @@ class JobRepository {
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
       if (urgent != null) 'urgent': urgent,
+      if (clearStartDate) 'clearStartDate': true,
+      if (clearDuration) 'clearDuration': true,
+      if (clearLocation) 'clearLocation': true,
     });
     return Job.fromJson(res);
   }

@@ -25,6 +25,9 @@ public record JobUpdateRequest(
         DurationUnit durationUnit,
         Double latitude,
         Double longitude,
-        Boolean urgent
+        Boolean urgent,
+        Boolean clearStartDate,
+        Boolean clearDuration,
+        Boolean clearLocation
 ) {
 }

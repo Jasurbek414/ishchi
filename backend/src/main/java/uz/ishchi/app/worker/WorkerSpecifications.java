@@ -79,10 +79,19 @@ public final class WorkerSpecifications {
     public static Specification<WorkerProfile> search(String keyword) {
         return (root, query, cb) -> {
             if (keyword == null || keyword.isBlank()) return null;
-            String like = "%" + keyword.toLowerCase() + "%";
+            String like = "%" + keyword.trim().toLowerCase() + "%";
+            var sub = query.subquery(Long.class);
+            var subWorker = sub.from(WorkerProfile.class);
+            var subProf = subWorker.join("professions");
+            sub.select(cb.literal(1L)).where(
+                    cb.equal(subWorker.get("id"), root.get("id")),
+                    cb.like(cb.lower(subProf.get("name")), like)
+            );
             return cb.or(
                     cb.like(cb.lower(root.get("firstName")), like),
-                    cb.like(cb.lower(root.get("lastName")), like)
+                    cb.like(cb.lower(root.get("lastName")), like),
+                    cb.like(cb.lower(cb.coalesce(root.get("about"), "")), like),
+                    cb.exists(sub)
             );
         };
     }

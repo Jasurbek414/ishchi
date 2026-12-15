@@ -1,27 +1,49 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/push_notifications.dart';
 import '../models/in_app_notification.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
 
-const _kNotificationsStorageKey = 'cached_in_app_notifications_v1';
+const _kLegacyNotificationsStorageKey = 'cached_in_app_notifications_v1';
 
 class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
-  InAppNotificationNotifier(this._ref) : super(const []) {
-    _loadFromStorage();
-    _attachPushListener();
-    fetchFromBackend();
+  InAppNotificationNotifier(
+    this._ref, {
+    required this.userId,
+    required this.authenticated,
+  }) : super(const []) {
+    if (authenticated && userId != null) {
+      _loadFromStorage();
+      _attachPushListener();
+      fetchFromBackend();
+    } else {
+      PushNotifications.onMessageReceived = null;
+    }
   }
 
   final Ref _ref;
+  final int? userId;
+  final bool authenticated;
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
+  static String _storageKeyFor(int userId) => 'cached_in_app_notifications_u${userId}_v1';
+
+  static Future<void> clearForUser(SharedPreferences prefs, int userId) async {
+    await prefs.remove(_storageKeyFor(userId));
+    await prefs.remove(_kLegacyNotificationsStorageKey);
+  }
+
   void _loadFromStorage() {
+    if (!authenticated || userId == null) return;
     try {
       final prefs = _ref.read(sharedPreferencesProvider);
-      final rawList = prefs.getStringList(_kNotificationsStorageKey);
+      if (prefs.containsKey(_kLegacyNotificationsStorageKey)) {
+        prefs.remove(_kLegacyNotificationsStorageKey);
+      }
+      final rawList = prefs.getStringList(_storageKeyFor(userId!));
       if (rawList != null && rawList.isNotEmpty) {
         final loaded = rawList
             .map((item) {
@@ -39,13 +61,17 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
   }
 
   Future<void> fetchFromBackend() async {
+    if (!authenticated || userId == null) return;
     final authState = _ref.read(authNotifierProvider);
-    if (authState.status != AuthStatus.authenticated) return;
+    if (authState.status != AuthStatus.authenticated || authState.userId != userId) return;
 
     _isLoading = true;
     try {
       final repo = _ref.read(notificationRepositoryProvider);
       final backendList = await repo.getNotifications(page: 0, size: 50);
+      if (!mounted) return;
+      final latestAuth = _ref.read(authNotifierProvider);
+      if (latestAuth.status != AuthStatus.authenticated || latestAuth.userId != userId) return;
 
       final existingIds = backendList.map((n) => n.id).toSet();
       final localOnly = state.where((n) => !existingIds.contains(n.id)).toList();
@@ -61,6 +87,7 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
 
   void _attachPushListener() {
     PushNotifications.onMessageReceived = (message) {
+      if (!mounted || !authenticated || userId == null) return;
       final notification = message.notification;
       final title = notification?.title ?? message.data['title']?.toString() ?? 'Bildirishnoma';
       final body = notification?.body ?? message.data['body']?.toString() ?? '';
@@ -78,20 +105,21 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
       );
 
       addNotification(item);
-      // Also refresh from backend to ensure consistent state
       fetchFromBackend();
     };
   }
 
   Future<void> _saveToStorage() async {
+    if (!authenticated || userId == null) return;
     try {
       final prefs = _ref.read(sharedPreferencesProvider);
       final trimmed = state.take(50).map((n) => n.toJson()).toList();
-      await prefs.setStringList(_kNotificationsStorageKey, trimmed);
+      await prefs.setStringList(_storageKeyFor(userId!), trimmed);
     } catch (_) {}
   }
 
   void addNotification(InAppNotification item) {
+    if (!authenticated || userId == null) return;
     if (state.any((n) => n.id == item.id)) return;
     state = [item, ...state];
     _saveToStorage();
@@ -127,7 +155,14 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
 
 final inAppNotificationsProvider =
     StateNotifierProvider<InAppNotificationNotifier, List<InAppNotification>>(
-  (ref) => InAppNotificationNotifier(ref),
+  (ref) {
+    final auth = ref.watch(authNotifierProvider.select((s) => (status: s.status, userId: s.userId)));
+    return InAppNotificationNotifier(
+      ref,
+      userId: auth.userId,
+      authenticated: auth.status == AuthStatus.authenticated,
+    );
+  },
 );
 
 final unreadNotificationCountProvider = Provider<int>((ref) {

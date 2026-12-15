@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -476,9 +477,22 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
                   backgroundColor: const Color(0xFF0B4DBB),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
-                onPressed: _loadPhoneContacts,
+                onPressed: () async {
+                  final granted = await FlutterContacts.requestPermission(readonly: true);
+                  if (granted) {
+                    await _loadPhoneContacts();
+                  } else {
+                    await Geolocator.openAppSettings();
+                  }
+                },
                 icon: const Icon(PhosphorIconsRegular.checkCircle, size: 18),
                 label: const Text('Ruxsat berish'),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () => Geolocator.openAppSettings(),
+                icon: const Icon(Icons.settings_outlined, size: 16),
+                label: const Text('Ilova sozlamalarini ochish'),
               ),
             ],
           ),

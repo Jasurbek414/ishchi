@@ -3,14 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/enums.dart';
 import 'app_lock_provider.dart';
 import 'app_settings_provider.dart';
+import 'application_providers.dart';
 import 'chat_provider.dart';
+import 'contract_providers.dart';
 import 'core_providers.dart';
 import 'employer_providers.dart';
 import 'in_app_notification_provider.dart';
 import 'job_providers.dart';
+import 'kyc_providers.dart';
 import 'profile_provider.dart';
 import 'promo_banner_providers.dart';
 import 'saved_jobs_provider.dart';
+import 'saved_search_providers.dart';
 import 'wallet_provider.dart';
 import 'worker_providers.dart';
 
@@ -80,6 +84,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (prevUserId != null) {
       try {
         await _ref.read(localCacheProvider).clearUser(prevUserId);
+        await InAppNotificationNotifier.clearForUser(_ref.read(sharedPreferencesProvider), prevUserId);
       } catch (_) {}
     }
     _ref.read(appLockProvider.notifier).resetOnLogout();
@@ -123,9 +128,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> deleteAccount() async {
-    try {
-      await _ref.read(authRepositoryProvider).deleteAccount();
-    } catch (_) {}
+    await _ref.read(authRepositoryProvider).deleteAccount();
     await _forceLocalSignOut();
   }
 
@@ -136,6 +139,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _ref.invalidate(starTransactionsProvider);
     _ref.invalidate(chatThreadsProvider);
     _ref.invalidate(savedJobsProvider);
+    _ref.invalidate(savedSearchesProvider);
+    _ref.invalidate(myApplicationsProvider);
+    _ref.invalidate(contractStatusProvider);
+    _ref.invalidate(kycStatusProvider);
     _ref.invalidate(inAppNotificationsProvider);
     _ref.invalidate(appSettingsProvider);
     _ref.invalidate(myJobsProvider);

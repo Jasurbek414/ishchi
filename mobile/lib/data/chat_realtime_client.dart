@@ -61,9 +61,11 @@ class ChatReadReceiptEvent extends ChatRealtimeEvent {
 /// Persistent RFC-6455 WebSocket connection (`/ws/chat`) with automatic
 /// keep-alive ping, backoff reconnect, and graceful teardown on app background.
 class ChatRealtimeClient {
-  ChatRealtimeClient(this._tokenStorage);
+  ChatRealtimeClient(this._tokenStorage, {Future<bool> Function()? ensureFreshSession})
+      : _ensureFreshSession = ensureFreshSession;
 
   final TokenStorage _tokenStorage;
+  final Future<bool> Function()? _ensureFreshSession;
   final _eventsController = StreamController<ChatRealtimeEvent>.broadcast();
 
   Stream<ChatRealtimeEvent> get events => _eventsController.stream;
@@ -91,6 +93,13 @@ class ChatRealtimeClient {
     _reconnectTimer?.cancel();
     _connecting = true;
     try {
+      if (_ensureFreshSession != null) {
+        final ok = await _ensureFreshSession();
+        if (!ok || !_shouldConnect) {
+          _connecting = false;
+          return;
+        }
+      }
       final token = await _tokenStorage.accessToken;
       if (!_shouldConnect || token == null || token.isEmpty) {
         _connecting = false;

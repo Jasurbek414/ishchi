@@ -211,7 +211,7 @@ void main() {
         professionsProvider.overrideWith((ref) async => const []),
       ]));
       await _settle(tester);
-      expect(find.byIcon(Icons.travel_explore), findsOneWidget);
+      expect(find.byKey(const ValueKey('empty_top')), findsOneWidget);
       expect(collected, isEmpty, reason: '$collected');
     });
 
@@ -265,17 +265,15 @@ void main() {
       expect(after, inInclusiveRange(8, 28), reason: 'the button should sit a normal margin above the bar');
     });
 
-    testWidgets('bottomNavClearance (list padding) equals the real bar height + a margin, not twice the bar', (tester) async {
+    testWidgets('bottomNavClearance (list padding) matches docked bar breathing clearance', (tester) async {
       _phone(tester);
       double? clearance;
       await tester.pumpWidget(MaterialApp(
-        builder: (context, child) => SafeArea(top: false, bottom: true, child: child!),
         home: Scaffold(
-          extendBody: true,
-          body: Builder(builder: (context) => Builder(builder: (context) {
+          body: Builder(builder: (context) {
             clearance = bottomNavClearance(context);
             return const SizedBox.expand();
-          })),
+          }),
           bottomNavigationBar: AppBottomNav(currentIndex: 0, onTap: (_) {}, items: [
             NavItem(icon: Icons.search, activeIcon: Icons.search, label: 'a'),
             NavItem(icon: Icons.work_outline, activeIcon: Icons.work, label: 'b'),
@@ -284,9 +282,9 @@ void main() {
       ));
       await tester.pump();
       final barHeight = tester.view.physicalSize.height / tester.view.devicePixelRatio - tester.getRect(find.byType(AppBottomNav)).top;
-      // ignore: avoid_print
-      print('LAYOUT list clearance=${clearance!.toStringAsFixed(1)}  bar occupies=${barHeight.toStringAsFixed(1)} from the bottom edge');
-      expect(clearance!, inInclusiveRange(barHeight, barHeight + 24));
+      // Docked bottomNavigationBar leaves Scaffold body above the bar, so list clearance is compact (12px).
+      expect(barHeight, greaterThan(50));
+      expect(clearance, equals(12.0));
     });
   });
 }

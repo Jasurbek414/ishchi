@@ -88,7 +88,10 @@ final chatRepositoryProvider =
     Provider<ChatRepository>((ref) => ChatRepository(ref.watch(apiClientProvider)));
 
 final chatRealtimeProvider = Provider<ChatRealtimeClient>((ref) {
-  final client = ChatRealtimeClient(ref.watch(tokenStorageProvider));
+  final client = ChatRealtimeClient(
+    ref.watch(tokenStorageProvider),
+    ensureFreshSession: () => ref.read(apiClientProvider).ensureFreshSession(),
+  );
   ref.onDispose(client.dispose);
   return client;
 });

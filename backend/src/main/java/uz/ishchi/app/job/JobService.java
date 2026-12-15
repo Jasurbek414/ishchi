@@ -357,11 +357,16 @@ public class JobService {
                 request.paymentType() != null ? request.paymentType() : job.getPaymentType(),
                 request.jobType() != null ? request.jobType() : job.getJobType(),
                 request.workersNeeded() != null ? request.workersNeeded() : job.getWorkersNeeded(),
-                request.startDate() != null ? request.startDate() : job.getStartDate(),
-                request.durationValue() != null ? request.durationValue() : job.getDurationValue(),
-                request.durationUnit() != null ? request.durationUnit() : job.getDurationUnit(),
-                request.latitude() != null ? request.latitude() : job.getLatitude(),
-                request.longitude() != null ? request.longitude() : job.getLongitude());
+                Boolean.TRUE.equals(request.clearStartDate()) ? null
+                        : (request.startDate() != null ? request.startDate() : job.getStartDate()),
+                Boolean.TRUE.equals(request.clearDuration()) ? null
+                        : (request.durationValue() != null ? request.durationValue() : job.getDurationValue()),
+                Boolean.TRUE.equals(request.clearDuration()) ? null
+                        : (request.durationUnit() != null ? request.durationUnit() : job.getDurationUnit()),
+                Boolean.TRUE.equals(request.clearLocation()) ? null
+                        : (request.latitude() != null ? request.latitude() : job.getLatitude()),
+                Boolean.TRUE.equals(request.clearLocation()) ? null
+                        : (request.longitude() != null ? request.longitude() : job.getLongitude()));
         if (request.urgent() != null) {
             job.setUrgent(request.urgent());
         }

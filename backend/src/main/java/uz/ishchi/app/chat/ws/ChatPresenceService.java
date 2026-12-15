@@ -207,29 +207,37 @@ public class ChatPresenceService {
         }
     }
 
-    public void pushMessageAfterCommit(Long threadId, Long senderId, Long peerId, ChatMessageDto dto) {
+    public void pushMessageAfterCommit(Long threadId, Long senderId, ChatMessageDto senderDto,
+                                       Long peerId, ChatMessageDto peerDto) {
         runAfterCommit(() -> {
             clearTyping(threadId, senderId, peerId);
-            Map<String, Object> payload = Map.of(
+            sendToUser(peerId, Map.of(
                     "type", "message",
                     "threadId", threadId,
-                    "message", dto
-            );
-            sendToUser(peerId, payload);
-            // Also notify sender's other devices/tabs if open.
-            sendToUser(senderId, payload);
+                    "message", peerDto
+            ));
+            // Notify sender's own devices/tabs with isMe=true so messages stay on the right side.
+            sendToUser(senderId, Map.of(
+                    "type", "message",
+                    "threadId", threadId,
+                    "message", senderDto
+            ));
         });
     }
 
-    public void pushMessageUpdatedAfterCommit(Long threadId, Long user1Id, Long user2Id, ChatMessageDto dto) {
+    public void pushMessageUpdatedAfterCommit(Long threadId, Long senderId, ChatMessageDto senderDto,
+                                              Long peerId, ChatMessageDto peerDto) {
         runAfterCommit(() -> {
-            Map<String, Object> payload = Map.of(
+            sendToUser(senderId, Map.of(
                     "type", "message_updated",
                     "threadId", threadId,
-                    "message", dto
-            );
-            sendToUser(user1Id, payload);
-            sendToUser(user2Id, payload);
+                    "message", senderDto
+            ));
+            sendToUser(peerId, Map.of(
+                    "type", "message_updated",
+                    "threadId", threadId,
+                    "message", peerDto
+            ));
         });
     }
 

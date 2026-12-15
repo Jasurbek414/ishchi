@@ -57,7 +57,38 @@ class JobsMapScreen extends ConsumerWidget {
         urgentOnly: q.urgentOnly,
       );
       if (employerId != null) return exact;
-      // Also include active jobs whose creators only specified region+district so
+
+      // In area-search mode ("Shu hududni qidirish"), restrict results to the visible viewport
+      // instead of falling back to nationwide results across all of Uzbekistan.
+      if (q.areaSearch && q.center != null && q.radiusDegrees != null) {
+        final byId = <int, Job>{for (final j in exact) j.id: j};
+        final c = q.center!;
+        final r = q.radiusDegrees!;
+        final matchingRegions = uzbekistanRegionsGeo
+            .where((reg) =>
+                (reg.center.latitude - c.latitude).abs() <= r &&
+                (reg.center.longitude - c.longitude).abs() <= r)
+            .toList();
+        for (final reg in matchingRegions) {
+          final page = await repository.search(
+            regionId: reg.id,
+            professionId: q.professionId,
+            urgent: q.urgentOnly ? true : null,
+            size: 50,
+          );
+          for (final j in page.content) {
+            final idx = byId.length;
+            final pt = _jobCoordOrFallback(j, idx);
+            if ((pt.latitude - c.latitude).abs() <= r &&
+                (pt.longitude - c.longitude).abs() <= r) {
+              byId.putIfAbsent(j.id, () => j);
+            }
+          }
+        }
+        return byId.values.toList();
+      }
+
+      // On initial/region load, include active jobs whose creators only specified region+district so
       // the map displays real active postings even before every employer pins GPS.
       final page = await repository.search(
         regionId: q.regionId,

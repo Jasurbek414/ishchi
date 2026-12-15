@@ -7,7 +7,9 @@ import '../core/formatters.dart';
 import '../l10n/l10n_x.dart';
 import '../models/job.dart';
 import '../state/app_settings_provider.dart';
+import '../state/application_providers.dart';
 import '../state/core_providers.dart';
+import '../state/job_providers.dart';
 import '../state/wallet_provider.dart';
 
 Future<bool> confirmJobUnlock(BuildContext context, WidgetRef ref, Job job) async {
@@ -44,6 +46,10 @@ class _UnlockJobSheetState extends ConsumerState<_UnlockJobSheet> {
     setState(() => _paying = true);
     try {
       await ref.read(jobRepositoryProvider).unlock(widget.job.id, paymentMethod: effectiveMethod);
+      ref.invalidate(jobDetailProvider(widget.job.id));
+      ref.invalidate(jobsSearchProvider);
+      ref.invalidate(jobsMapProvider);
+      ref.invalidate(myApplicationsProvider);
       ref.invalidate(walletProvider);
       ref.invalidate(walletTransactionsProvider);
       ref.invalidate(starTransactionsProvider);

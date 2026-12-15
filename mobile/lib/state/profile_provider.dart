@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/api_exception.dart';
 import '../models/enums.dart';
 import '../models/profile.dart';
 import 'auth_provider.dart';
@@ -10,24 +11,27 @@ class ProfileNotifier extends AsyncNotifier<Profile> {
 
   @override
   Future<Profile> build() async {
-    final auth = ref.watch(authNotifierProvider.select((s) => (userId: s.userId, role: s.role)));
+    final auth = ref.watch(
+      authNotifierProvider.select((s) => (status: s.status, userId: s.userId, role: s.role)),
+    );
     final userId = auth.userId;
     final role = auth.role;
-    Profile? cached;
-    if (userId != null && role != null) {
-      try {
-        final raw = ref.read(localCacheProvider).readUserMap(userId, _cacheKey(role));
-        if (raw != null) {
-          final decoded = Profile.fromJson(raw);
-          if (decoded.role == role) {
-            cached = decoded;
-          }
-        }
-      } catch (_) {}
+    if (auth.status != AuthStatus.authenticated || userId == null || role == null) {
+      throw const ApiException('Tizimga kirish talab qilinadi');
     }
+    Profile? cached;
+    try {
+      final raw = ref.read(localCacheProvider).readUserMap(userId, _cacheKey(role));
+      if (raw != null) {
+        final decoded = Profile.fromJson(raw);
+        if (decoded.role == role) {
+          cached = decoded;
+        }
+      }
+    } catch (_) {}
 
     if (cached != null) {
-      _refreshSilently(userId, role!);
+      _refreshSilently(userId, role);
       return cached;
     }
 
@@ -36,12 +40,14 @@ class ProfileNotifier extends AsyncNotifier<Profile> {
     return fresh;
   }
 
-  Future<void> _refreshSilently(int? userId, UserRole role) async {
+  Future<void> _refreshSilently(int userId, UserRole role) async {
     try {
+      final before = ref.read(authNotifierProvider);
+      if (before.status != AuthStatus.authenticated || before.userId != userId) return;
       final fresh = await ref.read(profileRepositoryProvider).getProfile();
       await _persist(fresh);
       final current = ref.read(authNotifierProvider);
-      if (current.userId == userId && current.role == role) {
+      if (current.status == AuthStatus.authenticated && current.userId == userId && current.role == role) {
         state = AsyncData(fresh);
       }
     } catch (_) {}

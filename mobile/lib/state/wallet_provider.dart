@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/api_exception.dart';
 import '../models/page_response.dart';
 import '../models/wallet.dart';
 import 'auth_provider.dart';
@@ -10,14 +11,16 @@ class WalletNotifier extends AsyncNotifier<Wallet> {
 
   @override
   Future<Wallet> build() async {
-    final userId = ref.watch(authNotifierProvider.select((s) => s.userId));
-    Wallet? cached;
-    if (userId != null) {
-      try {
-        final raw = ref.read(localCacheProvider).readUserMap(userId, _cacheKey);
-        if (raw != null) cached = Wallet.fromJson(raw);
-      } catch (_) {}
+    final auth = ref.watch(authNotifierProvider.select((s) => (status: s.status, userId: s.userId)));
+    final userId = auth.userId;
+    if (auth.status != AuthStatus.authenticated || userId == null) {
+      throw const ApiException('Tizimga kirish talab qilinadi');
     }
+    Wallet? cached;
+    try {
+      final raw = ref.read(localCacheProvider).readUserMap(userId, _cacheKey);
+      if (raw != null) cached = Wallet.fromJson(raw);
+    } catch (_) {}
 
     if (cached != null) {
       _refreshSilently(userId);
@@ -29,11 +32,14 @@ class WalletNotifier extends AsyncNotifier<Wallet> {
     return fresh;
   }
 
-  Future<void> _refreshSilently(int? userId) async {
+  Future<void> _refreshSilently(int userId) async {
     try {
+      final before = ref.read(authNotifierProvider);
+      if (before.status != AuthStatus.authenticated || before.userId != userId) return;
       final fresh = await ref.read(walletRepositoryProvider).getWallet();
       await _persist(userId, fresh);
-      if (ref.read(authNotifierProvider).userId == userId) {
+      final after = ref.read(authNotifierProvider);
+      if (after.status == AuthStatus.authenticated && after.userId == userId) {
         state = AsyncData(fresh);
       }
     } catch (_) {}
@@ -64,10 +70,32 @@ class WalletNotifier extends AsyncNotifier<Wallet> {
 
 final walletProvider = AsyncNotifierProvider<WalletNotifier, Wallet>(WalletNotifier.new);
 
-final walletTransactionsProvider = FutureProvider<PageResponse<WalletTransaction>>((ref) {
+final walletTransactionsProvider = FutureProvider.autoDispose<PageResponse<WalletTransaction>>((ref) async {
+  final auth = ref.watch(authNotifierProvider.select((s) => (status: s.status, userId: s.userId)));
+  if (auth.status != AuthStatus.authenticated || auth.userId == null) {
+    return PageResponse<WalletTransaction>(
+      content: const [],
+      page: 0,
+      size: 50,
+      totalElements: 0,
+      totalPages: 0,
+      last: true,
+    );
+  }
   return ref.watch(walletRepositoryProvider).getTransactions(size: 50);
 });
 
-final starTransactionsProvider = FutureProvider<PageResponse<StarTransaction>>((ref) {
+final starTransactionsProvider = FutureProvider.autoDispose<PageResponse<StarTransaction>>((ref) async {
+  final auth = ref.watch(authNotifierProvider.select((s) => (status: s.status, userId: s.userId)));
+  if (auth.status != AuthStatus.authenticated || auth.userId == null) {
+    return PageResponse<StarTransaction>(
+      content: const [],
+      page: 0,
+      size: 50,
+      totalElements: 0,
+      totalPages: 0,
+      last: true,
+    );
+  }
   return ref.watch(walletRepositoryProvider).getStarTransactions(size: 50);
 });

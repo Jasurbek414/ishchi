@@ -121,7 +121,7 @@ class JobDetailScreen extends ConsumerWidget {
                           ],
                         )
                       else
-                        _UnlockContactCard(jobId: jobId),
+                        _UnlockContactCard(job: job),
                     ],
                   ),
                 ),
@@ -551,9 +551,9 @@ class _InfoRow extends StatelessWidget {
 }
 
 class _UnlockContactCard extends ConsumerStatefulWidget {
-  const _UnlockContactCard({required this.jobId});
+  const _UnlockContactCard({required this.job});
 
-  final int jobId;
+  final Job job;
 
   @override
   ConsumerState<_UnlockContactCard> createState() => _UnlockContactCardState();
@@ -565,30 +565,11 @@ class _UnlockContactCardState extends ConsumerState<_UnlockContactCard> {
   Future<void> _unlock() async {
     setState(() => _unlocking = true);
     try {
-      await ref.read(jobRepositoryProvider).unlock(widget.jobId);
-      ref.invalidate(jobDetailProvider(widget.jobId));
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      if (e.errorCode == 'INSUFFICIENT_BALANCE') {
-        showDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(context.l10n.insufficientBalanceTitle),
-            content: Text(e.message),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(context.l10n.commonClose)),
-              FilledButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  context.push('/profile/wallet');
-                },
-                child: Text(context.l10n.topUpWalletAction),
-              ),
-            ],
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      final unlocked = await confirmJobUnlock(context, ref, widget.job);
+      if (unlocked) {
+        ref.invalidate(jobDetailProvider(widget.job.id));
+        ref.invalidate(jobsSearchProvider);
+        ref.invalidate(jobsMapProvider);
       }
     } finally {
       if (mounted) setState(() => _unlocking = false);
@@ -600,6 +581,21 @@ class _UnlockContactCardState extends ConsumerState<_UnlockContactCard> {
     final cs = Theme.of(context).colorScheme;
     final settings = ref.watch(appSettingsProvider).valueOrNull;
     final fee = settings?.jobViewFee ?? 0;
+    final starFee = settings?.jobViewFeeStars ?? 0;
+    final canStars = (settings?.starsEnabled ?? false) &&
+        (settings?.allowStarPayment ?? true) &&
+        starFee > 0;
+    final canMoney = fee > 0;
+
+    final String buttonText;
+    if (canStars && canMoney) {
+      buttonText = '$starFee ★ yoki ${Formatters.money(context, fee)} ga ochish';
+    } else if (canStars) {
+      buttonText = '$starFee ★ evaziga ochish';
+    } else {
+      buttonText = context.l10n.unlockForFeeAction(Formatters.money(context, fee));
+    }
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -629,7 +625,7 @@ class _UnlockContactCardState extends ConsumerState<_UnlockContactCard> {
             icon: _unlocking
                 ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Icon(Icons.lock_open, color: Colors.white, size: 18),
-            label: Text(context.l10n.unlockForFeeAction(Formatters.money(context, fee))),
+            label: Text(buttonText),
           ),
         ],
       ),

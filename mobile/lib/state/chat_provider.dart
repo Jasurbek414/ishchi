@@ -286,15 +286,19 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
     if (event is ChatMessagePushEvent && event.threadId == threadId) {
       final current = state.valueOrNull;
       if (current == null) return;
+      final myUserId = _ref.read(authNotifierProvider).userId;
+      final incoming = myUserId != null
+          ? event.message.copyWith(isMe: event.message.senderId == myUserId)
+          : event.message;
       if (event.updated) {
         state = AsyncData([
           for (final m in current)
-            if (m.id == event.message.id) event.message else m,
+            if (m.id == incoming.id) incoming else m,
         ]);
       } else {
-        if (current.any((m) => m.id == event.message.id)) return;
-        state = AsyncData([...current, event.message]);
-        if (!event.message.isMe) {
+        if (current.any((m) => m.id == incoming.id)) return;
+        state = AsyncData([...current, incoming]);
+        if (!incoming.isMe) {
           _ref.read(chatThreadsProvider.notifier).markThreadRead(threadId);
         }
       }

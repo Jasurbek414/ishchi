@@ -13,7 +13,7 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-  String _versionLabel = 'Ishchi';
+  String _versionLabel = '';
 
   @override
   void initState() {

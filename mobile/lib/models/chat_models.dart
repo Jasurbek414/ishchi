@@ -74,6 +74,7 @@ class ChatMessageItem {
   }
 
   ChatMessageItem copyWith({
+    bool? isMe,
     String? text,
     bool? isRead,
     bool? edited,
@@ -83,7 +84,7 @@ class ChatMessageItem {
       id: id,
       threadId: threadId,
       senderId: senderId,
-      isMe: isMe,
+      isMe: isMe ?? this.isMe,
       type: type,
       createdAt: createdAt,
       text: text ?? this.text,

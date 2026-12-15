@@ -597,8 +597,9 @@ public class ChatService {
             );
         }
 
-        List<ChatMessage> list = messageRepository.findByThreadOrderByCreatedAsc(
-                thread.getId(), PageRequest.of(page, Math.min(size, 200)));
+        List<ChatMessage> list = new ArrayList<>(messageRepository.findByThreadOrderByCreatedDesc(
+                thread.getId(), PageRequest.of(page, Math.min(size, 200))));
+        java.util.Collections.reverse(list);
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();
         metas.forEach((k, v) -> names.put(k, v.name()));
@@ -659,7 +660,7 @@ public class ChatService {
         if (chatPresenceService != null) {
             User peer = thread.peerOf(currentUser.getId());
             ChatMessageDto peerDto = toMessageDto(m, peer.getId(), names);
-            chatPresenceService.pushMessageAfterCommit(thread.getId(), currentUser.getId(), peer.getId(), peerDto);
+            chatPresenceService.pushMessageAfterCommit(thread.getId(), currentUser.getId(), dto, peer.getId(), peerDto);
         }
         return dto;
     }
@@ -703,7 +704,7 @@ public class ChatService {
         if (chatPresenceService != null) {
             User peer = thread.peerOf(currentUser.getId());
             ChatMessageDto peerDto = toMessageDto(m, peer.getId(), names);
-            chatPresenceService.pushMessageAfterCommit(thread.getId(), currentUser.getId(), peer.getId(), peerDto);
+            chatPresenceService.pushMessageAfterCommit(thread.getId(), currentUser.getId(), dto, peer.getId(), peerDto);
         }
         return dto;
     }
@@ -754,7 +755,7 @@ public class ChatService {
         if (chatPresenceService != null) {
             User peer = thread.peerOf(currentUser.getId());
             ChatMessageDto peerDto = toMessageDto(m, peer.getId(), names);
-            chatPresenceService.pushMessageUpdatedAfterCommit(thread.getId(), currentUser.getId(), peer.getId(), peerDto);
+            chatPresenceService.pushMessageUpdatedAfterCommit(thread.getId(), currentUser.getId(), dto, peer.getId(), peerDto);
         }
         return dto;
     }
@@ -780,7 +781,7 @@ public class ChatService {
         if (chatPresenceService != null) {
             User peer = thread.peerOf(currentUser.getId());
             ChatMessageDto peerDto = toMessageDto(m, peer.getId(), names);
-            chatPresenceService.pushMessageUpdatedAfterCommit(thread.getId(), currentUser.getId(), peer.getId(), peerDto);
+            chatPresenceService.pushMessageUpdatedAfterCommit(thread.getId(), currentUser.getId(), dto, peer.getId(), peerDto);
         }
         return dto;
     }

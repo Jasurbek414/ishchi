@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/worker.dart';
 import '../../state/location_providers.dart';
+import '../../state/profession_providers.dart';
 import '../../state/profile_provider.dart';
 import '../../state/worker_providers.dart';
 import '../../state/chat_provider.dart';
@@ -559,14 +560,28 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
     );
   }
 
+  int? _resolveProfessionId(String? keyword) {
+    if (keyword == null || keyword.trim().isEmpty) return null;
+    final lower = keyword.trim().toLowerCase();
+    final professions = ref.watch(professionsProvider).valueOrNull ?? const [];
+    for (final p in professions) {
+      if (p.name.toLowerCase().contains(lower)) {
+        return p.id;
+      }
+    }
+    return null;
+  }
+
   Widget _buildSpecialistsList(BuildContext context, String? searchKeyword, bool isDark, double bottomInset) {
-    final emergencyAsync = ref.watch(
-      emergencySpecialistsProvider((
-        regionId: _selectedRegionId,
-        professionId: null,
-        search: searchKeyword,
-      )),
+    final userTyped = _searchController.text.trim().isNotEmpty;
+    final matchedProfessionId = !userTyped ? _resolveProfessionId(searchKeyword) : null;
+    final querySearch = matchedProfessionId != null ? null : searchKeyword;
+    final filter = (
+      regionId: _selectedRegionId,
+      professionId: matchedProfessionId,
+      search: querySearch,
     );
+    final emergencyAsync = ref.watch(emergencySpecialistsProvider(filter));
 
     return Column(
       children: [
@@ -608,11 +623,7 @@ class _EmergencySpecialistsScreenState extends ConsumerState<EmergencySpecialist
 
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () => ref.refresh(emergencySpecialistsProvider((
-              regionId: _selectedRegionId,
-              professionId: null,
-              search: searchKeyword,
-            )).future),
+            onRefresh: () => ref.refresh(emergencySpecialistsProvider(filter).future),
             child: AsyncView(
               value: emergencyAsync,
               onRetry: () => ref.invalidate(emergencySpecialistsProvider),

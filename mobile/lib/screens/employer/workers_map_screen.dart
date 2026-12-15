@@ -50,14 +50,39 @@ class WorkersMapScreen extends ConsumerWidget {
         radiusDegrees: q.radiusDegrees,
         professionId: q.professionId,
       );
-      final page = await repository.search(
-        regionId: q.regionId,
-        professionId: q.professionId,
-        size: 60,
-      );
       final byId = <int, Worker>{for (final w in exact) w.id: w};
-      for (final w in page.content) {
-        byId.putIfAbsent(w.id, () => w);
+
+      if (q.areaSearch && q.center != null && q.radiusDegrees != null) {
+        final c = q.center!;
+        final r = q.radiusDegrees!;
+        final matchingRegions = uzbekistanRegionsGeo
+            .where((reg) =>
+                (reg.center.latitude - c.latitude).abs() <= r &&
+                (reg.center.longitude - c.longitude).abs() <= r)
+            .toList();
+        for (final reg in matchingRegions) {
+          final page = await repository.search(
+            regionId: reg.id,
+            professionId: q.professionId,
+            size: 60,
+          );
+          for (final w in page.content) {
+            final pt = _workerCoordOrFallback(w, byId.length);
+            if ((pt.latitude - c.latitude).abs() <= r &&
+                (pt.longitude - c.longitude).abs() <= r) {
+              byId.putIfAbsent(w.id, () => w);
+            }
+          }
+        }
+      } else {
+        final page = await repository.search(
+          regionId: q.regionId,
+          professionId: q.professionId,
+          size: 60,
+        );
+        for (final w in page.content) {
+          byId.putIfAbsent(w.id, () => w);
+        }
       }
       final list = byId.values.toList();
       if (profile != null) {

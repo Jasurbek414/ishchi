@@ -12,7 +12,9 @@ import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import uz.ishchi.app.chat.dto.ChatMessageDto;
 import uz.ishchi.app.chat.ws.ChatPresenceService;
+import uz.ishchi.app.common.ChatMessageType;
 import uz.ishchi.app.common.Role;
 import uz.ishchi.app.user.User;
 import uz.ishchi.app.user.UserRepository;
@@ -90,5 +92,30 @@ class ChatPresenceTypingTest {
         userA.setLastSeenAt(Instant.now());
         presenceService.setExplicitPresence(10L, true);
         assertThat(presenceService.isOnline(userA)).isTrue();
+    }
+
+    @Test
+    void pushMessageDeliversIsMeTrueToSenderAndFalseToPeer() throws Exception {
+        presenceService.registerSession(10L, session1);
+        presenceService.registerSession(20L, session2);
+
+        ChatMessageDto senderDto = new ChatMessageDto(
+                1L, 99L, 10L, "Ishchi", true, ChatMessageType.TEXT,
+                "Salom", null, null, null, null, null, false, false, Instant.now(), null);
+        ChatMessageDto peerDto = new ChatMessageDto(
+                1L, 99L, 10L, "Ishchi", false, ChatMessageType.TEXT,
+                "Salom", null, null, null, null, null, false, false, Instant.now(), null);
+
+        presenceService.pushMessageAfterCommit(99L, 10L, senderDto, 20L, peerDto);
+
+        ArgumentCaptor<TextMessage> cap1 = ArgumentCaptor.forClass(TextMessage.class);
+        ArgumentCaptor<TextMessage> cap2 = ArgumentCaptor.forClass(TextMessage.class);
+        verify(session1, atLeastOnce()).sendMessage(cap1.capture());
+        verify(session2, atLeastOnce()).sendMessage(cap2.capture());
+
+        assertThat(cap1.getAllValues().stream().map(TextMessage::getPayload))
+                .anyMatch(p -> p.contains("\"type\":\"message\"") && p.contains("\"isMe\":true"));
+        assertThat(cap2.getAllValues().stream().map(TextMessage::getPayload))
+                .anyMatch(p -> p.contains("\"type\":\"message\"") && p.contains("\"isMe\":false"));
     }
 }

@@ -9,6 +9,7 @@ import '../../core/api_exception.dart';
 import '../../l10n/l10n_x.dart';
 import '../../models/enums.dart';
 import '../../models/job.dart';
+import '../../state/app_settings_provider.dart';
 import '../../state/core_providers.dart';
 import '../../state/job_providers.dart';
 import '../../state/profile_provider.dart';
@@ -327,15 +328,31 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
           jobType: _jobType,
           workersNeeded: _workersNeeded,
           startDate: _startDate,
+          clearStartDate: _startDate == null,
           durationValue: durVal,
           durationUnit: durVal != null ? _durationUnit : null,
+          clearDuration: durVal == null,
           latitude: _location?.latitude,
           longitude: _location?.longitude,
+          clearLocation: _location == null,
         );
       } else if (_createdJobId != null) {
         // Idempotent retry if only image upload failed previously
         jobId = _createdJobId!;
       } else {
+        final settings = ref.read(appSettingsProvider).valueOrNull;
+        final hasMoney = (settings?.jobPostingFee ?? 0) > 0;
+        final hasStars = (settings?.starsEnabled ?? false) &&
+            (settings?.allowStarPayment ?? true) &&
+            (settings?.jobPostingFeeStars ?? 0) > 0;
+        final String? effectivePaymentMethod;
+        if (!hasStars && !hasMoney) {
+          effectivePaymentMethod = null;
+        } else if (hasStars && (_paymentMethod == 'STARS' || !hasMoney)) {
+          effectivePaymentMethod = 'STARS';
+        } else {
+          effectivePaymentMethod = 'MONEY';
+        }
         final created = await repo.create(
           title: _titleController.text.trim(),
           description: description,
@@ -352,7 +369,7 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
           durationUnit: durVal != null ? _durationUnit : null,
           latitude: _location?.latitude,
           longitude: _location?.longitude,
-          paymentMethod: _paymentMethod,
+          paymentMethod: effectivePaymentMethod,
         );
         jobId = created.id;
         _createdJobId = jobId;

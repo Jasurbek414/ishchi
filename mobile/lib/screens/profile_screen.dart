@@ -116,10 +116,29 @@ class ProfileScreen extends ConsumerWidget {
       ),
     );
     if (confirmed == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.deleteAccountSuccess)),
-      );
-      await ref.read(authNotifierProvider.notifier).deleteAccount();
+      try {
+        await ref.read(authNotifierProvider.notifier).deleteAccount();
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.deleteAccountSuccess)),
+          );
+        }
+      } on ApiException catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message), backgroundColor: cs.error),
+          );
+        }
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text("Hisobni o'chirib bo'lmadi, qayta urinib ko'ring"),
+              backgroundColor: cs.error,
+            ),
+          );
+        }
+      }
     }
   }
 

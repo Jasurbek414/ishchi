@@ -21,6 +21,7 @@ class MapQuery {
     this.regionId,
     this.professionId,
     this.urgentOnly = false,
+    this.areaSearch = false,
   });
 
   final LatLng? center;
@@ -28,6 +29,7 @@ class MapQuery {
   final int? regionId;
   final int? professionId;
   final bool urgentOnly;
+  final bool areaSearch;
 }
 
 /// One filter chip above the map.
@@ -148,6 +150,7 @@ class _ExploreMapState<T> extends ConsumerState<ExploreMap<T>> {
         regionId: area ? null : region?.id,
         professionId: _professionId,
         urgentOnly: _urgentOnly,
+        areaSearch: area,
       ));
       if (!mounted || generation != _generation) return;
 

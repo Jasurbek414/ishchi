@@ -16,6 +16,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     @Query("select m from ChatMessage m where m.thread.id = :threadId order by m.createdAt asc, m.id asc")
     List<ChatMessage> findByThreadOrderByCreatedAsc(@Param("threadId") Long threadId, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"sender", "replyTo", "replyTo.sender"})
+    @Query("select m from ChatMessage m where m.thread.id = :threadId order by m.createdAt desc, m.id desc")
+    List<ChatMessage> findByThreadOrderByCreatedDesc(@Param("threadId") Long threadId, Pageable pageable);
+
     Optional<ChatMessage> findTopByThreadIdOrderByCreatedAtDescIdDesc(Long threadId);
 
     long countByThreadIdAndSenderIdNotAndReadFalseAndDeletedFalse(Long threadId, Long userId);

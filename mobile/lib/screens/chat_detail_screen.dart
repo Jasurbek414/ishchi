@@ -653,9 +653,9 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.close_rounded, size: 18),
                     onPressed: () => setState(() {
+                      if (_editingMessage != null) _inputController.clear();
                       _replyingTo = null;
                       _editingMessage = null;
-                      if (_editingMessage != null) _inputController.clear();
                     }),
                   ),
                 ],
@@ -839,11 +839,16 @@ class _MessageBubble extends StatelessWidget {
               ),
             ),
             Positioned(
-              top: 32,
-              right: 16,
-              child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.white, size: 28),
-                onPressed: () => Navigator.pop(ctx),
+              top: 0,
+              right: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ),
               ),
             ),
           ],
