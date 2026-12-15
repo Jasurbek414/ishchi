@@ -41,7 +41,7 @@ class ChatPresenceTypingTest {
 
     @BeforeEach
     void setUp() {
-        presenceService = new ChatPresenceService(userRepository, threadRepository, new ObjectMapper());
+        presenceService = new ChatPresenceService(userRepository, threadRepository, new ObjectMapper().findAndRegisterModules());
         userA = new User("+998901111111", "h", Role.WORKER);
         ReflectionTestUtils.setField(userA, "id", 10L);
         userB = new User("+998902222222", "h", Role.EMPLOYER);
