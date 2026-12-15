@@ -21,7 +21,9 @@ import uz.ishchi.app.user.UserRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -117,5 +119,39 @@ class ChatPresenceTypingTest {
                 .anyMatch(p -> p.contains("\"type\":\"message\"") && p.contains("\"isMe\":true"));
         assertThat(cap2.getAllValues().stream().map(TextMessage::getPayload))
                 .anyMatch(p -> p.contains("\"type\":\"message\"") && p.contains("\"isMe\":false"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void staleSessionSweeperMarksUserOfflineAndBroadcasts() throws Exception {
+        when(session1.getId()).thenReturn("sess-1");
+        when(session2.getId()).thenReturn("sess-2");
+        presenceService.registerSession(20L, session2);
+        presenceService.registerSession(10L, session1);
+        assertThat(presenceService.isOnline(userA)).isTrue();
+
+        Map<String, Instant> lastActivity = (Map<String, Instant>) ReflectionTestUtils.getField(
+                presenceService, "sessionLastActivity");
+        assertThat(lastActivity).isNotNull();
+        lastActivity.put("sess-1", Instant.now().minusSeconds(60));
+
+        presenceService.sweepStaleSessions();
+
+        assertThat(presenceService.isOnline(userA)).isFalse();
+        ArgumentCaptor<TextMessage> cap2 = ArgumentCaptor.forClass(TextMessage.class);
+        verify(session2, atLeast(2)).sendMessage(cap2.capture());
+        assertThat(cap2.getAllValues().stream().map(TextMessage::getPayload))
+                .anyMatch(p -> p.contains("\"type\":\"presence\"") && p.contains("\"online\":false"));
+    }
+
+    @Test
+    void explicitOfflineIsNotOverriddenByRestLastSeenTouch() {
+        when(session1.getId()).thenReturn("sess-a");
+        presenceService.registerSession(10L, session1);
+        presenceService.unregisterSession(10L, session1);
+        // Simulate an in-flight HTTP call updating lastSeenAt just after WS disconnect.
+        userA.setLastSeenAt(Instant.now().plusSeconds(1));
+
+        assertThat(presenceService.isOnline(userA)).isFalse();
     }
 }

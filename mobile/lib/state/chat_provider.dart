@@ -6,6 +6,7 @@ import '../data/chat_realtime_client.dart';
 import '../models/chat_models.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
+import 'in_app_notification_provider.dart';
 import 'wallet_provider.dart';
 
 class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
@@ -45,7 +46,10 @@ class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
       try {
         final raw = ref.read(localCacheProvider).readUserList(uid, 'chat_threads');
         if (raw != null && raw.isNotEmpty) {
-          final cached = raw.map(ChatThread.fromJson).toList();
+          // Never show stale persisted online/typing state before live sync arrives.
+          final cached = raw
+              .map((e) => ChatThread.fromJson(e).copyWith(isOnline: false, peerTyping: false))
+              .toList();
           refreshSilently();
           return cached;
         }
@@ -213,14 +217,52 @@ class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
     return thread;
   }
 
+  void updateThreadFromLocalMessage(int threadId, ChatMessageItem m, {bool edited = false}) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final idx = current.indexWhere((t) => t.id == threadId);
+    if (idx == -1) return;
+    final existing = current[idx];
+    final preview = m.deleted
+        ? "Xabar o'chirildi"
+        : (m.type == ChatMessageType.image
+            ? ((m.text != null && m.text!.trim().isNotEmpty) ? m.text! : "Rasm jo'natildi")
+            : (m.type == ChatMessageType.location
+                ? (m.locationAddress ?? 'Joylashuv')
+                : (m.text ?? '')));
+    final nextThread = existing.copyWith(
+      lastMessagePreview: preview,
+      lastMessageType: m.type,
+      lastMessageFromMe: m.isMe,
+      lastMessageRead: m.isRead,
+      lastMessageAt: m.createdAt,
+      archived: edited ? existing.archived : false,
+    );
+    final updated = edited
+        ? ([...current]..[idx] = nextThread)
+        : [nextThread, ...current.where((t) => t.id != threadId)];
+    state = AsyncData(updated);
+    _persistThreads(ref.read(authNotifierProvider).userId, updated);
+  }
+
   Future<void> markThreadRead(int threadId) async {
     final current = state.valueOrNull;
+    String? peerName;
     if (current != null) {
+      for (final t in current) {
+        if (t.id == threadId) {
+          peerName = t.peerName;
+          break;
+        }
+      }
       state = AsyncData([
         for (final t in current)
           if (t.id == threadId && t.unreadCount > 0) t.copyWith(unreadCount: 0) else t,
       ]);
     }
+    ref
+        .read(inAppNotificationsProvider.notifier)
+        .clearChatNotificationsForThread(threadId, peerName: peerName);
     try {
       await ref.read(chatRepositoryProvider).markThreadRead(threadId);
     } catch (_) {}
@@ -234,6 +276,7 @@ class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
           if (t.unreadCount > 0) t.copyWith(unreadCount: 0) else t,
       ]);
     }
+    ref.read(inAppNotificationsProvider.notifier).clearAllChatNotifications();
     await ref.read(chatRepositoryProvider).markAllRead();
   }
 
@@ -268,9 +311,16 @@ final totalUnreadMessagesProvider = Provider<int>((ref) {
 
 class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem>>> {
   ChatMessagesNotifier(this._ref, this.threadId) : super(const AsyncLoading()) {
+    _hydrateFromCache();
     load();
     _rtSub = _ref.read(chatRealtimeProvider).events.listen(_handleRealtimeEvent);
-    _pollTimer = Timer.periodic(const Duration(seconds: 10), (_) => refreshSilently());
+    _pollTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+      _pollTick++;
+      final wsConnected = _ref.read(chatRealtimeProvider).isConnected;
+      if (!wsConnected || _pollTick % 4 == 0) {
+        refreshSilently();
+      }
+    });
   }
 
   final Ref _ref;
@@ -280,6 +330,39 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
   StreamSubscription<ChatRealtimeEvent>? _rtSub;
   DateTime? _lastTypingSentAt;
   bool _sendingTypingState = false;
+  int _pollTick = 0;
+
+  void _hydrateFromCache() {
+    final uid = _ref.read(authNotifierProvider).userId;
+    if (uid == null) return;
+    try {
+      final raw = _ref.read(localCacheProvider).readUserList(uid, 'chat_msgs_$threadId');
+      if (raw != null && raw.isNotEmpty) {
+        final cached = raw.map(ChatMessageItem.fromJson).toList();
+        state = AsyncData(cached);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistMessages(List<ChatMessageItem> list) async {
+    final uid = _ref.read(authNotifierProvider).userId;
+    if (uid == null) return;
+    try {
+      final realOnly = list.where((m) => m.id > 0).toList();
+      final tail = realOnly.length > 60 ? realOnly.sublist(realOnly.length - 60) : realOnly;
+      await _ref
+          .read(localCacheProvider)
+          .writeUserList(uid, 'chat_msgs_$threadId', tail.map((m) => m.toJson()).toList());
+    } catch (_) {}
+  }
+
+  void _clearThreadNotifications() {
+    final threads = _ref.read(chatThreadsProvider).valueOrNull;
+    final peerName = threads?.where((t) => t.id == threadId).firstOrNull?.peerName;
+    _ref
+        .read(inAppNotificationsProvider.notifier)
+        .clearChatNotificationsForThread(threadId, peerName: peerName);
+  }
 
   void _handleRealtimeEvent(ChatRealtimeEvent event) {
     if (!mounted) return;
@@ -297,7 +380,13 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
         ]);
       } else {
         if (current.any((m) => m.id == incoming.id)) return;
-        state = AsyncData([...current, incoming]);
+        final next = [
+          for (final m in current)
+            if (!(m.id < 0 && incoming.isMe && m.text == incoming.text)) m,
+          incoming,
+        ];
+        state = AsyncData(next);
+        _persistMessages(next);
         if (!incoming.isMe) {
           _ref.read(chatThreadsProvider.notifier).markThreadRead(threadId);
         }
@@ -357,11 +446,18 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
     try {
       final msgs = await _ref.read(chatRepositoryProvider).getMessages(threadId);
       if (!mounted) return;
-      state = AsyncData(msgs);
+      final current = state.valueOrNull ?? const [];
+      final pendingOptimistic = current.where((m) => m.id < 0).toList();
+      final combined = [...msgs, ...pendingOptimistic];
+      state = AsyncData(combined);
+      _persistMessages(msgs);
+      _clearThreadNotifications();
       _ref.read(chatThreadsProvider.notifier).refreshSilently();
     } catch (e, st) {
       if (!mounted) return;
-      state = AsyncError(e, st);
+      if (state.valueOrNull == null) {
+        state = AsyncError(e, st);
+      }
     }
   }
 
@@ -369,21 +465,65 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
     try {
       final msgs = await _ref.read(chatRepositoryProvider).getMessages(threadId);
       if (!mounted) return;
-      state = AsyncData(msgs);
-      _ref.read(chatThreadsProvider.notifier).refreshSilently();
+      final current = state.valueOrNull ?? const [];
+      final pendingOptimistic = current.where((m) => m.id < 0).toList();
+      final combined = [...msgs, ...pendingOptimistic];
+      state = AsyncData(combined);
+      _persistMessages(msgs);
+      _clearThreadNotifications();
     } catch (_) {}
   }
 
   Future<void> sendText(String text, {int? replyToId}) async {
     clearTyping();
-    final msg = await _ref.read(chatRepositoryProvider).sendText(threadId, text, replyToId: replyToId);
+    final trimmed = text.trim();
+    final myUserId = _ref.read(authNotifierProvider).userId ?? 0;
+    final tempId = -DateTime.now().microsecondsSinceEpoch;
     final current = state.valueOrNull ?? const [];
-    if (!current.any((m) => m.id == msg.id)) {
-      state = AsyncData([...current, msg]);
+    final replyTarget = replyToId != null ? current.where((m) => m.id == replyToId).firstOrNull : null;
+    final optimistic = ChatMessageItem(
+      id: tempId,
+      threadId: threadId,
+      senderId: myUserId,
+      isMe: true,
+      type: ChatMessageType.text,
+      text: trimmed,
+      replyToId: replyToId,
+      replyToPreview: replyTarget?.text,
+      createdAt: DateTime.now(),
+      isRead: false,
+    );
+    state = AsyncData([...current, optimistic]);
+    _ref.read(chatThreadsProvider.notifier).updateThreadFromLocalMessage(threadId, optimistic);
+
+    try {
+      final msg = await _ref.read(chatRepositoryProvider).sendText(threadId, trimmed, replyToId: replyToId);
+      if (!mounted) return;
+      final latest = state.valueOrNull ?? const [];
+      final alreadyHasReal = latest.any((m) => m.id == msg.id);
+      final updatedList = <ChatMessageItem>[];
+      for (final m in latest) {
+        if (m.id == tempId) {
+          if (!alreadyHasReal) updatedList.add(msg);
+        } else {
+          updatedList.add(m);
+        }
+      }
+      if (!alreadyHasReal && !updatedList.any((m) => m.id == msg.id)) {
+        updatedList.add(msg);
+      }
+      state = AsyncData(updatedList);
+      _persistMessages(updatedList);
+      _ref.read(chatThreadsProvider.notifier).updateThreadFromLocalMessage(threadId, msg);
+      _ref.invalidate(walletProvider);
+      _ref.invalidate(starTransactionsProvider);
+    } catch (e) {
+      if (mounted) {
+        final latest = state.valueOrNull ?? const [];
+        state = AsyncData(latest.where((m) => m.id != tempId).toList());
+      }
+      rethrow;
     }
-    _ref.read(chatThreadsProvider.notifier).refreshSilently();
-    _ref.invalidate(walletProvider);
-    _ref.invalidate(starTransactionsProvider);
   }
 
   Future<void> sendImage(String filePath, {String? caption, int? replyToId}) async {
@@ -395,9 +535,11 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
         );
     final current = state.valueOrNull ?? const [];
     if (!current.any((m) => m.id == msg.id)) {
-      state = AsyncData([...current, msg]);
+      final updated = [...current, msg];
+      state = AsyncData(updated);
+      _persistMessages(updated);
     }
-    _ref.read(chatThreadsProvider.notifier).refreshSilently();
+    _ref.read(chatThreadsProvider.notifier).updateThreadFromLocalMessage(threadId, msg);
     _ref.invalidate(walletProvider);
     _ref.invalidate(starTransactionsProvider);
   }
@@ -412,9 +554,11 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
         );
     final current = state.valueOrNull ?? const [];
     if (!current.any((m) => m.id == msg.id)) {
-      state = AsyncData([...current, msg]);
+      final updated = [...current, msg];
+      state = AsyncData(updated);
+      _persistMessages(updated);
     }
-    _ref.read(chatThreadsProvider.notifier).refreshSilently();
+    _ref.read(chatThreadsProvider.notifier).updateThreadFromLocalMessage(threadId, msg);
     _ref.invalidate(walletProvider);
     _ref.invalidate(starTransactionsProvider);
   }
@@ -423,16 +567,32 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
     clearTyping();
     final updated = await _ref.read(chatRepositoryProvider).editMessage(messageId, newText);
     final current = state.valueOrNull ?? const [];
-    state = AsyncData([
+    final next = [
       for (final m in current)
         if (m.id == messageId) updated else m,
-    ]);
-    _ref.read(chatThreadsProvider.notifier).refreshSilently();
+    ];
+    state = AsyncData(next);
+    _persistMessages(next);
+    _ref.read(chatThreadsProvider.notifier).updateThreadFromLocalMessage(threadId, updated, edited: true);
   }
 
   Future<void> deleteMessage(int messageId) async {
     await _ref.read(chatRepositoryProvider).deleteMessage(messageId);
-    await refreshSilently();
+    if (!mounted) return;
+    final current = state.valueOrNull ?? const [];
+    ChatMessageItem? updatedDeleted;
+    final next = [
+      for (final m in current)
+        if (m.id == messageId)
+          (updatedDeleted = m.copyWith(deleted: true, text: "Xabar o'chirildi"))
+        else
+          m,
+    ];
+    state = AsyncData(next);
+    _persistMessages(next);
+    if (updatedDeleted != null) {
+      _ref.read(chatThreadsProvider.notifier).updateThreadFromLocalMessage(threadId, updatedDeleted, edited: true);
+    }
   }
 
   @override

@@ -9,6 +9,7 @@ public record NotificationResponse(
         String title,
         String body,
         String type,
+        Long threadId,
         boolean isRead,
         Instant createdAt
 ) {
@@ -18,6 +19,7 @@ public record NotificationResponse(
                 n.getTitle(),
                 n.getBody(),
                 n.getType(),
+                n.getThreadId(),
                 n.isRead(),
                 n.getCreatedAt()
         );

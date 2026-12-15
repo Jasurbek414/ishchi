@@ -22,6 +22,16 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     Optional<ChatMessage> findTopByThreadIdOrderByCreatedAtDescIdDesc(Long threadId);
 
+    @EntityGraph(attributePaths = {"sender"})
+    @Query("select m from ChatMessage m where m.id in (" +
+            "select max(m2.id) from ChatMessage m2 where m2.thread.id in :threadIds group by m2.thread.id" +
+            ")")
+    List<ChatMessage> findLatestMessagesForThreads(@Param("threadIds") List<Long> threadIds);
+
+    @Query("select m.thread.id, count(m) from ChatMessage m where m.thread.id in :threadIds " +
+            "and m.sender.id <> :userId and m.read = false and m.deleted = false group by m.thread.id")
+    List<Object[]> countUnreadByThreadIds(@Param("threadIds") List<Long> threadIds, @Param("userId") Long userId);
+
     long countByThreadIdAndSenderIdNotAndReadFalseAndDeletedFalse(Long threadId, Long userId);
 
     @Query("select count(m) from ChatMessage m where (m.thread.user1.id = :userId or m.thread.user2.id = :userId) " +

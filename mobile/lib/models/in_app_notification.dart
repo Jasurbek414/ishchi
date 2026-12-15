@@ -82,6 +82,15 @@ class InAppNotification {
   }
 
   factory InAppNotification.fromMap(Map<String, dynamic> map) {
+    final parsedData = map['data'] is Map<String, dynamic>
+        ? Map<String, dynamic>.from(map['data'] as Map<String, dynamic>)
+        : (map['data'] is String ? Map<String, dynamic>.from(_safeParseJson(map['data'])) : <String, dynamic>{});
+    if (map['threadId'] != null && parsedData['threadId'] == null) {
+      parsedData['threadId'] = map['threadId'];
+    }
+    if (map['jobId'] != null && parsedData['jobId'] == null) {
+      parsedData['jobId'] = map['jobId'];
+    }
     return InAppNotification(
       id: map['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
       title: map['title']?.toString() ?? '',
@@ -91,9 +100,7 @@ class InAppNotification {
           : DateTime.now(),
       isRead: map['isRead'] == true,
       type: NotificationType.fromString(map['type']?.toString()),
-      data: map['data'] is Map<String, dynamic>
-          ? map['data'] as Map<String, dynamic>
-          : (map['data'] is String ? _safeParseJson(map['data']) : const {}),
+      data: parsedData,
     );
   }
 

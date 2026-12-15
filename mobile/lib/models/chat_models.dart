@@ -124,6 +124,26 @@ class ChatMessageItem {
           : DateTime.now(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'threadId': threadId,
+        'senderId': senderId,
+        'isMe': isMe,
+        'type': type.apiValue,
+        if (text != null) 'text': text,
+        if (mediaUrl != null) 'mediaUrl': mediaUrl,
+        if (locationAddress != null) 'locationAddress': locationAddress,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        'isRead': isRead,
+        'edited': edited,
+        'deleted': deleted,
+        if (replyToId != null) 'replyToId': replyToId,
+        if (replyToSenderName != null) 'replyToSenderName': replyToSenderName,
+        if (replyToPreview != null) 'replyToPreview': replyToPreview,
+        'createdAt': createdAt.toIso8601String(),
+      };
 }
 
 class ChatThread {

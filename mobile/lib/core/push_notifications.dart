@@ -16,16 +16,29 @@ class PushNotifications {
 
   static String? pendingRoute;
 
-  static void navigateToNotifications() {
+  static void navigateForMessage(RemoteMessage? message) {
+    final target = _routeForMessage(message);
     final context = rootNavigatorKey.currentContext;
     if (context != null) {
       try {
-        GoRouter.of(context).push('/notifications');
+        GoRouter.of(context).push(target);
         pendingRoute = null;
         return;
       } catch (_) {}
     }
-    pendingRoute = '/notifications';
+    pendingRoute = target;
+  }
+
+  static String _routeForMessage(RemoteMessage? message) {
+    if (message == null) return '/notifications';
+    final data = message.data;
+    final threadId = int.tryParse((data['threadId'] ?? data['thread_id'] ?? '').toString());
+    if (threadId != null) return '/chat/$threadId';
+    return '/notifications';
+  }
+
+  static void navigateToNotifications() {
+    navigateForMessage(null);
   }
 
   static void checkPendingNavigation() {
@@ -84,7 +97,7 @@ class PushNotifications {
     if (message != null && onMessageReceived != null) {
       onMessageReceived!(message);
     }
-    navigateToNotifications();
+    navigateForMessage(message);
   }
 
   Future<bool> requestPermission() async {
@@ -97,12 +110,26 @@ class PushNotifications {
         settings.authorizationStatus == AuthorizationStatus.provisional;
   }
 
+  Future<void> cancelThreadNotification(int threadId) async {
+    try {
+      await _localNotifications.cancel(200000 + threadId);
+    } catch (_) {}
+  }
+
+  Future<void> cancelAllNotifications() async {
+    try {
+      await _localNotifications.cancelAll();
+    } catch (_) {}
+  }
+
   void _showForegroundNotification(RemoteMessage message) {
     onMessageReceived?.call(message);
     final notification = message.notification;
     if (notification == null) return;
+    final threadId = int.tryParse((message.data['threadId'] ?? message.data['thread_id'] ?? '').toString());
+    final notifId = threadId != null ? (200000 + threadId) : notification.hashCode;
     _localNotifications.show(
-      notification.hashCode,
+      notifId,
       notification.title,
       notification.body,
       NotificationDetails(
@@ -114,6 +141,7 @@ class PushNotifications {
           priority: Priority.high,
           icon: '@drawable/ic_stat_notification',
           color: DesignTokens.primary,
+          tag: threadId != null ? 'chat_$threadId' : null,
         ),
         iOS: const DarwinNotificationDetails(),
       ),

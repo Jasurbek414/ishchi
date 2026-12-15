@@ -254,14 +254,23 @@ public class ChatService {
         List<User> peers = threads.stream().map(t -> t.peerOf(currentUser.getId())).toList();
         Map<Long, PeerMeta> metas = resolvePeerMetas(peers);
 
+        List<Long> threadIds = threads.stream().map(ChatThread::getId).toList();
+        Map<Long, ChatMessage> latestByThread = new HashMap<>();
+        for (ChatMessage msg : messageRepository.findLatestMessagesForThreads(threadIds)) {
+            latestByThread.put(msg.getThread().getId(), msg);
+        }
+        Map<Long, Long> unreadByThread = new HashMap<>();
+        for (Object[] row : messageRepository.countUnreadByThreadIds(threadIds, currentUser.getId())) {
+            unreadByThread.put((Long) row[0], ((Number) row[1]).longValue());
+        }
+
         List<ChatThreadDto> result = new ArrayList<>(threads.size());
         for (ChatThread t : threads) {
             User peer = t.peerOf(currentUser.getId());
             PeerMeta meta = metas.getOrDefault(peer.getId(),
                     new PeerMeta(peer.getPhone(), peer.getUsername(), peer.getPhone(), null, peer.getRole().name(), "", null));
-            ChatMessage lastMsg = messageRepository.findTopByThreadIdOrderByCreatedAtDescIdDesc(t.getId()).orElse(null);
-            long unread = messageRepository.countByThreadIdAndSenderIdNotAndReadFalseAndDeletedFalse(
-                    t.getId(), currentUser.getId());
+            ChatMessage lastMsg = latestByThread.get(t.getId());
+            long unread = unreadByThread.getOrDefault(t.getId(), 0L);
             result.add(toThreadDto(t, currentUser.getId(), meta, lastMsg, unread));
         }
         return result;
@@ -601,6 +610,11 @@ public class ChatService {
                 thread.getId(), PageRequest.of(page, Math.min(size, 200))));
         java.util.Collections.reverse(list);
         Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
+        User peer = thread.peerOf(currentUser.getId());
+        String peerName = metas.containsKey(peer.getId()) ? metas.get(peer.getId()).name() : null;
+        if (notificationService != null) {
+            notificationService.clearChatNotificationsForThread(currentUser.getId(), thread.getId(), peerName);
+        }
         Map<Long, String> names = new HashMap<>();
         metas.forEach((k, v) -> names.put(k, v.name()));
         return list.stream().map(m -> toMessageDto(m, currentUser.getId(), names)).toList();
@@ -649,11 +663,11 @@ public class ChatService {
         thread.setUser2Archived(false);
         threadRepository.save(thread);
 
-        notifyPeer(currentUser, thread, m);
+        Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
+        notifyPeer(currentUser, thread, m, metas);
         walletService.recordDailyActivityBonus(currentUser);
         walletService.awardChatBonus(currentUser);
 
-        Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();
         metas.forEach((k, v) -> names.put(k, v.name()));
         ChatMessageDto dto = toMessageDto(m, currentUser.getId(), names);
@@ -693,11 +707,11 @@ public class ChatService {
         thread.setUser2Archived(false);
         threadRepository.save(thread);
 
-        notifyPeer(currentUser, thread, m);
+        Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
+        notifyPeer(currentUser, thread, m, metas);
         walletService.recordDailyActivityBonus(currentUser);
         walletService.awardChatBonus(currentUser);
 
-        Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(thread.getUser1(), thread.getUser2()));
         Map<Long, String> names = new HashMap<>();
         metas.forEach((k, v) -> names.put(k, v.name()));
         ChatMessageDto dto = toMessageDto(m, currentUser.getId(), names);
@@ -709,10 +723,12 @@ public class ChatService {
         return dto;
     }
 
-    private void notifyPeer(User sender, ChatThread thread, ChatMessage msg) {
+    private void notifyPeer(User sender, ChatThread thread, ChatMessage msg, Map<Long, PeerMeta> preResolvedMetas) {
         try {
             User peer = thread.peerOf(sender.getId());
-            Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(sender));
+            Map<Long, PeerMeta> metas = preResolvedMetas != null
+                    ? preResolvedMetas
+                    : resolvePeerMetas(List.of(sender));
             String senderName = metas.getOrDefault(sender.getId(),
                     new PeerMeta(sender.getPhone(), sender.getUsername(), sender.getPhone(), null, sender.getRole().name(), "", null)).name();
             String preview = switch (msg.getMessageType()) {
@@ -790,13 +806,19 @@ public class ChatService {
     public void markThreadRead(User currentUser, Long threadId) {
         touchLastSeen(currentUser);
         ChatThread thread = requireParticipant(threadId, currentUser.getId());
+        User peer = thread.peerOf(currentUser.getId());
         int updated = messageRepository.markThreadMessagesRead(threadId, currentUser.getId());
         if (updated > 0 && chatPresenceService != null) {
             chatPresenceService.pushReadReceiptAfterCommit(
                     threadId,
-                    thread.peerOf(currentUser.getId()).getId(),
+                    peer.getId(),
                     currentUser.getId()
             );
+        }
+        if (notificationService != null) {
+            Map<Long, PeerMeta> metas = resolvePeerMetas(List.of(peer));
+            String peerName = metas.containsKey(peer.getId()) ? metas.get(peer.getId()).name() : null;
+            notificationService.clearChatNotificationsForThread(currentUser.getId(), threadId, peerName);
         }
     }
 
@@ -823,6 +845,9 @@ public class ChatService {
     public void markAllRead(User currentUser) {
         touchLastSeen(currentUser);
         messageRepository.markAllMessagesReadForUser(currentUser.getId());
+        if (notificationService != null) {
+            notificationService.clearAllChatNotifications(currentUser.getId());
+        }
     }
 
     @Transactional

@@ -3,6 +3,7 @@ package uz.ishchi.app.notification;
 import com.google.firebase.messaging.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -10,7 +11,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import uz.ishchi.app.admin.dto.AdminNotificationResponse;
+import uz.ishchi.app.chat.ws.ChatPresenceService;
 import uz.ishchi.app.common.DevicePlatform;
 import uz.ishchi.app.common.Role;
 import uz.ishchi.app.common.exception.ApiException;
@@ -31,6 +35,7 @@ public class NotificationService {
     private final DeviceTokenRepository deviceTokenRepository;
     private final AppNotificationRepository appNotificationRepository;
     private final NotificationService self;
+    private ChatPresenceService chatPresenceService;
 
     public NotificationService(FirebaseConfig firebaseConfig,
                                DeviceTokenRepository deviceTokenRepository,
@@ -40,6 +45,11 @@ public class NotificationService {
         this.deviceTokenRepository = deviceTokenRepository;
         this.appNotificationRepository = appNotificationRepository;
         this.self = self;
+    }
+
+    @Autowired(required = false)
+    public void setChatPresenceService(@Lazy ChatPresenceService chatPresenceService) {
+        this.chatPresenceService = chatPresenceService;
     }
 
     @Transactional
@@ -108,15 +118,77 @@ public class NotificationService {
         appNotificationRepository.deleteAllByUserId(user.getId());
     }
 
-    /** Saves in database and sends push to all user's registered devices */
+    @Transactional
+    public void clearChatNotificationsForThread(Long userId, Long threadId, String peerName) {
+        if (userId == null || threadId == null) return;
+        int deleted = appNotificationRepository.deleteChatByUserIdAndThreadId(userId, threadId);
+        if (peerName != null && !peerName.isBlank()) {
+            deleted += appNotificationRepository.deleteLegacyChatByUserIdAndTitle(userId, peerName);
+        }
+        if (deleted > 0 && chatPresenceService != null) {
+            runAfterCommit(() -> chatPresenceService.sendToUser(userId, Map.of(
+                    "type", "notifications_cleared",
+                    "threadId", threadId
+            )));
+        }
+    }
+
+    @Transactional
+    public void clearAllChatNotifications(Long userId) {
+        if (userId == null) return;
+        int deleted = appNotificationRepository.deleteAllChatByUserId(userId);
+        if (deleted > 0 && chatPresenceService != null) {
+            runAfterCommit(() -> chatPresenceService.sendToUser(userId, Map.of(
+                    "type", "notifications_cleared"
+            )));
+        }
+    }
+
+    /** Saves in database, pushes live over WebSocket if connected, and sends high-priority push. */
     @Transactional
     public void sendToUser(User user, String title, String body, String type, Map<String, String> data) {
-        AppNotification n = new AppNotification(user, title, body, type != null ? type : "SYSTEM");
-        appNotificationRepository.save(n);
+        String effectiveType = type != null ? type : "SYSTEM";
+        Long threadId = parseThreadId(data);
+        AppNotification n = new AppNotification(user, title, body, effectiveType, threadId);
+        n = appNotificationRepository.save(n);
+
+        if (chatPresenceService != null) {
+            NotificationResponse dto = NotificationResponse.from(n);
+            Long targetUserId = user.getId();
+            runAfterCommit(() -> chatPresenceService.sendToUser(targetUserId, Map.of(
+                    "type", "notification",
+                    "notification", dto
+            )));
+        }
 
         List<String> tokens = deviceTokenRepository.findTokensByUserId(user.getId());
         if (!tokens.isEmpty()) {
-            self.send(tokens, title, body, data != null ? data : Map.of("type", type != null ? type : "system"));
+            self.send(tokens, title, body, data != null ? data : Map.of("type", effectiveType.toLowerCase()));
+        }
+    }
+
+    private static Long parseThreadId(Map<String, String> data) {
+        if (data == null) return null;
+        String raw = data.get("threadId");
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
         }
     }
 
@@ -130,10 +202,25 @@ public class NotificationService {
         }
         if (tokens == null || tokens.isEmpty()) return;
 
+        AndroidConfig androidConfig = AndroidConfig.builder()
+                .setPriority(AndroidConfig.Priority.HIGH)
+                .setNotification(AndroidNotification.builder()
+                        .setChannelId("ishchi_default")
+                        .setSound("default")
+                        .build())
+                .build();
+
+        ApnsConfig apnsConfig = ApnsConfig.builder()
+                .putHeader("apns-priority", "10")
+                .setAps(Aps.builder().setSound("default").build())
+                .build();
+
         for (int i = 0; i < tokens.size(); i += BATCH_SIZE) {
             List<String> batch = tokens.subList(i, Math.min(i + BATCH_SIZE, tokens.size()));
             MulticastMessage message = MulticastMessage.builder()
                     .setNotification(Notification.builder().setTitle(title).setBody(body).build())
+                    .setAndroidConfig(androidConfig)
+                    .setApnsConfig(apnsConfig)
                     .putAllData(data == null ? Map.of() : data)
                     .addAllTokens(batch)
                     .build();

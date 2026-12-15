@@ -29,7 +29,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class ChatPresenceService {
 
-    public static final Duration ONLINE_WINDOW = Duration.ofMinutes(2);
+    public static final Duration ONLINE_WINDOW = Duration.ofSeconds(45);
+    public static final Duration STALE_SESSION_TIMEOUT = Duration.ofSeconds(45);
     public static final Duration TYPING_TTL = Duration.ofSeconds(5);
 
     private record TypingEntry(Long peerUserId, Instant expiresAt) {}
@@ -39,46 +40,81 @@ public class ChatPresenceService {
     private final ObjectMapper objectMapper;
 
     private final ConcurrentHashMap<Long, Set<WebSocketSession>> sessionsByUser = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Instant> sessionLastActivity = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, Instant> explicitOfflineAt = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, ConcurrentHashMap<Long, TypingEntry>> typingByThread = new ConcurrentHashMap<>();
 
+    private boolean isSessionExpired(WebSocketSession s, Instant now) {
+        if (!s.isOpen()) return true;
+        String sid = s.getId();
+        if (sid == null) return false;
+        Instant last = sessionLastActivity.get(sid);
+        return last != null && Duration.between(last, now).compareTo(STALE_SESSION_TIMEOUT) > 0;
+    }
+
     public void registerSession(Long userId, WebSocketSession session) {
         if (userId == null || session == null) return;
+        Instant now = Instant.now();
         Set<WebSocketSession> set = sessionsByUser.computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet());
-        boolean becameOnline = set.isEmpty();
+        set.removeIf(s -> {
+            if (isSessionExpired(s, now)) {
+                if (s.getId() != null) sessionLastActivity.remove(s.getId());
+                return true;
+            }
+            return false;
+        });
+        boolean becameOnline = set.isEmpty() || explicitOfflineAt.containsKey(userId);
         set.add(session);
+        if (session.getId() != null) {
+            sessionLastActivity.put(session.getId(), now);
+        }
         explicitOfflineAt.remove(userId);
 
-        Instant now = touchUserLastSeenInDb(userId, false);
+        Instant dbNow = touchUserLastSeenInDb(userId, true);
         if (becameOnline) {
-            broadcastPresenceToPeers(userId, true, now);
+            broadcastPresenceToPeers(userId, true, dbNow);
         }
     }
 
     public void unregisterSession(Long userId, WebSocketSession session) {
         if (userId == null) return;
+        Instant now = Instant.now();
         Set<WebSocketSession> set = sessionsByUser.get(userId);
+        boolean removed = false;
         if (set != null && session != null) {
-            set.remove(session);
+            removed = set.remove(session);
+            if (session.getId() != null) {
+                sessionLastActivity.remove(session.getId());
+            }
+            set.removeIf(s -> {
+                if (isSessionExpired(s, now)) {
+                    if (s.getId() != null) sessionLastActivity.remove(s.getId());
+                    return true;
+                }
+                return false;
+            });
             if (!set.isEmpty()) {
                 return;
             }
             sessionsByUser.remove(userId, set);
         }
         if (hasActiveSession(userId)) return;
+        if (!removed && explicitOfflineAt.containsKey(userId)) return;
 
-        Instant now = touchUserLastSeenInDb(userId, true);
-        explicitOfflineAt.put(userId, now);
+        Instant dbNow = touchUserLastSeenInDb(userId, true);
+        explicitOfflineAt.put(userId, dbNow);
         clearAllTypingForUser(userId);
-        broadcastPresenceToPeers(userId, false, now);
+        broadcastPresenceToPeers(userId, false, dbNow);
     }
 
     public void setExplicitPresence(Long userId, boolean online) {
         if (userId == null) return;
         if (online) {
-            explicitOfflineAt.remove(userId);
+            boolean wasOffline = explicitOfflineAt.remove(userId) != null;
             Instant now = touchUserLastSeenInDb(userId, true);
-            broadcastPresenceToPeers(userId, true, now);
+            if (wasOffline || !hasActiveSession(userId)) {
+                broadcastPresenceToPeers(userId, true, now);
+            }
         } else if (!hasActiveSession(userId)) {
             Instant now = touchUserLastSeenInDb(userId, true);
             explicitOfflineAt.put(userId, now);
@@ -89,34 +125,80 @@ public class ChatPresenceService {
 
     public void heartbeat(Long userId) {
         if (userId == null) return;
-        explicitOfflineAt.remove(userId);
-        touchUserLastSeenInDb(userId, false);
+        boolean wasOffline = explicitOfflineAt.remove(userId) != null;
+        Instant now = touchUserLastSeenInDb(userId, false);
+        if (wasOffline) {
+            broadcastPresenceToPeers(userId, true, now);
+        }
+    }
+
+    public void touchSession(Long userId, WebSocketSession session) {
+        if (session != null && session.getId() != null) {
+            sessionLastActivity.put(session.getId(), Instant.now());
+        }
+        heartbeat(userId);
     }
 
     public boolean hasActiveSession(Long userId) {
         if (userId == null) return false;
         Set<WebSocketSession> set = sessionsByUser.get(userId);
         if (set == null || set.isEmpty()) return false;
-        set.removeIf(s -> !s.isOpen());
+        Instant now = Instant.now();
+        set.removeIf(s -> {
+            if (isSessionExpired(s, now)) {
+                if (s.getId() != null) sessionLastActivity.remove(s.getId());
+                return true;
+            }
+            return false;
+        });
         return !set.isEmpty();
     }
 
     /**
      * Hybrid online detection:
-     * 1) Active WebSocket session -> online immediately.
-     * 2) Explicit WS/lifecycle offline newer than last DB ping -> offline immediately.
-     * 3) Legacy HTTP clients -> online if lastSeenAt is within ONLINE_WINDOW (2 minutes).
+     * 1) Active non-stale WebSocket session -> online immediately.
+     * 2) Explicit WS/lifecycle offline (until next WS connect / heartbeat) -> offline immediately,
+     *    preventing in-flight REST requests from falsely flipping status back to online.
+     * 3) Legacy HTTP-only clients -> online only if lastSeenAt is within ONLINE_WINDOW (45s).
      */
     public boolean isOnline(User peer) {
         if (peer == null || peer.getId() == null) return false;
         if (!peer.isShowOnlineStatus()) return false;
         if (hasActiveSession(peer.getId())) return true;
-        Instant lastSeen = peer.getLastSeenAt();
-        Instant offlineAt = explicitOfflineAt.get(peer.getId());
-        if (offlineAt != null && (lastSeen == null || !lastSeen.isAfter(offlineAt))) {
+        if (explicitOfflineAt.containsKey(peer.getId())) {
             return false;
         }
+        Instant lastSeen = peer.getLastSeenAt();
         return lastSeen != null && Duration.between(lastSeen, Instant.now()).compareTo(ONLINE_WINDOW) <= 0;
+    }
+
+    @Scheduled(fixedDelay = 15000)
+    public void sweepStaleSessions() {
+        Instant now = Instant.now();
+        for (Map.Entry<Long, Set<WebSocketSession>> entry : sessionsByUser.entrySet()) {
+            Long userId = entry.getKey();
+            Set<WebSocketSession> set = entry.getValue();
+            boolean removedAny = false;
+            Iterator<WebSocketSession> it = set.iterator();
+            while (it.hasNext()) {
+                WebSocketSession s = it.next();
+                if (isSessionExpired(s, now)) {
+                    it.remove();
+                    if (s.getId() != null) sessionLastActivity.remove(s.getId());
+                    removedAny = true;
+                    try {
+                        if (s.isOpen()) s.close();
+                    } catch (Exception ignored) {}
+                }
+            }
+            if (removedAny && set.isEmpty()) {
+                sessionsByUser.remove(userId, set);
+                Instant dbNow = touchUserLastSeenInDb(userId, true);
+                explicitOfflineAt.put(userId, dbNow);
+                clearAllTypingForUser(userId);
+                broadcastPresenceToPeers(userId, false, dbNow);
+            }
+        }
     }
 
     public Instant effectiveLastSeen(User peer) {

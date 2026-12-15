@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/push_notifications.dart';
+import '../data/chat_realtime_client.dart';
 import '../models/in_app_notification.dart';
 import 'auth_provider.dart';
+import 'chat_provider.dart';
 import 'core_providers.dart';
 
 const _kLegacyNotificationsStorageKey = 'cached_in_app_notifications_v1';
@@ -17,6 +21,7 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
     if (authenticated && userId != null) {
       _loadFromStorage();
       _attachPushListener();
+      _attachRealtimeListener();
       fetchFromBackend();
     } else {
       PushNotifications.onMessageReceived = null;
@@ -28,6 +33,7 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
   final bool authenticated;
   bool _isLoading = false;
   bool get isLoading => _isLoading;
+  StreamSubscription<ChatRealtimeEvent>? _rtSub;
 
   static String _storageKeyFor(int userId) => 'cached_in_app_notifications_u${userId}_v1';
 
@@ -73,16 +79,36 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
       final latestAuth = _ref.read(authNotifierProvider);
       if (latestAuth.status != AuthStatus.authenticated || latestAuth.userId != userId) return;
 
-      final existingIds = backendList.map((n) => n.id).toSet();
-      final localOnly = state.where((n) => !existingIds.contains(n.id)).toList();
-
-      state = [...backendList, ...localOnly];
+      state = backendList;
       await _saveToStorage();
     } catch (_) {
       // Offline fallback
     } finally {
       _isLoading = false;
     }
+  }
+
+  void _attachRealtimeListener() {
+    _rtSub?.cancel();
+    _rtSub = _ref.read(chatRealtimeProvider).events.listen((event) {
+      if (!mounted || !authenticated || userId == null) return;
+      if (event is ChatNotificationPushEvent) {
+        final item = event.notification;
+        final activeTid = _ref.read(activeChatThreadIdProvider);
+        if (item.type == NotificationType.chat &&
+            item.chatThreadId != null &&
+            item.chatThreadId == activeTid) {
+          return;
+        }
+        addNotification(item);
+      } else if (event is ChatNotificationsClearedEvent) {
+        if (event.threadId != null) {
+          clearChatNotificationsForThread(event.threadId!);
+        } else {
+          clearAllChatNotifications();
+        }
+      }
+    });
   }
 
   void _attachPushListener() {
@@ -94,13 +120,21 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
 
       if (title.isEmpty && body.isEmpty) return;
 
+      final type = NotificationType.fromString(message.data['type']?.toString());
+      final tid = int.tryParse((message.data['threadId'] ?? message.data['thread_id'] ?? '').toString());
+      final activeTid = _ref.read(activeChatThreadIdProvider);
+      if (type == NotificationType.chat && tid != null && tid == activeTid) {
+        PushNotifications.instance.cancelThreadNotification(tid);
+        return;
+      }
+
       final item = InAppNotification(
         id: message.messageId ?? DateTime.now().millisecondsSinceEpoch.toString(),
         title: title,
         body: body,
         createdAt: DateTime.now(),
         isRead: false,
-        type: NotificationType.fromString(message.data['type']?.toString()),
+        type: type,
         data: message.data,
       );
 
@@ -123,6 +157,36 @@ class InAppNotificationNotifier extends StateNotifier<List<InAppNotification>> {
     if (state.any((n) => n.id == item.id)) return;
     state = [item, ...state];
     _saveToStorage();
+  }
+
+  void clearChatNotificationsForThread(int threadId, {String? peerName}) {
+    final filtered = state.where((n) {
+      if (n.type != NotificationType.chat) return true;
+      if (n.chatThreadId == threadId) return false;
+      if (n.chatThreadId == null && peerName != null && peerName.isNotEmpty && n.title == peerName) {
+        return false;
+      }
+      return true;
+    }).toList();
+    if (filtered.length != state.length) {
+      state = filtered;
+      _saveToStorage();
+    }
+    PushNotifications.instance.cancelThreadNotification(threadId);
+  }
+
+  void clearAllChatNotifications() {
+    final filtered = state.where((n) => n.type != NotificationType.chat).toList();
+    if (filtered.length != state.length) {
+      state = filtered;
+      _saveToStorage();
+    }
+  }
+
+  @override
+  void dispose() {
+    _rtSub?.cancel();
+    super.dispose();
   }
 
   void markAsRead(String id) {

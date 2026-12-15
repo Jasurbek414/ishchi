@@ -59,7 +59,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     final ctrl = _activeThreadCtrl;
     final tid = widget.threadId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (ctrl != null && ctrl.state == tid) {
+      if (ctrl != null && ctrl.mounted && ctrl.state == tid) {
         ctrl.state = null;
       }
     });
@@ -84,26 +84,44 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   Future<void> _submitText() async {
     final text = _inputController.text.trim();
     if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
-    try {
-      if (_editingMessage != null) {
-        await ref.read(chatMessagesProvider(widget.threadId).notifier).editMessage(_editingMessage!.id, text);
-        _editingMessage = null;
-      } else {
-        await ref.read(chatMessagesProvider(widget.threadId).notifier).sendText(
-              text,
-              replyToId: _replyingTo?.id,
-            );
-        _replyingTo = null;
+
+    final editing = _editingMessage;
+    if (editing != null) {
+      setState(() => _sending = true);
+      try {
+        await ref.read(chatMessagesProvider(widget.threadId).notifier).editMessage(editing.id, text);
+        if (!mounted) return;
+        setState(() {
+          _editingMessage = null;
+          _sending = false;
+        });
+        _inputController.clear();
+        _scrollToBottom();
+      } catch (e) {
+        if (mounted) {
+          setState(() => _sending = false);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        }
       }
-      _inputController.clear();
-      _scrollToBottom();
+      return;
+    }
+
+    final replyId = _replyingTo?.id;
+    _inputController.clear();
+    setState(() => _replyingTo = null);
+    _scrollToBottom();
+    try {
+      await ref.read(chatMessagesProvider(widget.threadId).notifier).sendText(
+            text,
+            replyToId: replyId,
+          );
     } catch (e) {
       if (mounted) {
+        if (_inputController.text.isEmpty) {
+          _inputController.text = text;
+        }
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
       }
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -981,14 +999,15 @@ class _MessageBubble extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 6, 6, 2),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(message.text!, style: TextStyle(fontSize: 14, color: textColor, height: 1.3)),
-                    ),
+                    Text(message.text!, style: TextStyle(fontSize: 14, color: textColor, height: 1.3)),
                     const SizedBox(height: 3),
-                    _TimeTickRow(message: message, metaColor: metaColor),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      widthFactor: 1.0,
+                      child: _TimeTickRow(message: message, metaColor: metaColor),
+                    ),
                   ],
                 ),
               ),
@@ -1000,45 +1019,48 @@ class _MessageBubble extends StatelessWidget {
       content = _BubbleShell(
         color: bubbleColor,
         maxWidth: maxW,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (message.replyToId != null)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: (isDark ? Colors.white : const Color(0xFF0B4DBB)).withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
-                  border: const Border(left: BorderSide(color: Color(0xFF0B4DBB), width: 3)),
+        child: IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (message.replyToId != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: (isDark ? Colors.white : const Color(0xFF0B4DBB)).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: const Border(left: BorderSide(color: Color(0xFF0B4DBB), width: 3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        message.replyToSenderName ?? '',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF0B4DBB)),
+                      ),
+                      Text(
+                        message.replyToPreview ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: metaColor),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      message.replyToSenderName ?? '',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF0B4DBB)),
-                    ),
-                    Text(
-                      message.replyToPreview ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: metaColor),
-                    ),
-                  ],
-                ),
-              ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
+              Text(
                 message.text ?? '',
                 style: TextStyle(fontSize: 14.5, color: textColor, height: 1.32),
               ),
-            ),
-            const SizedBox(height: 4),
-            _TimeTickRow(message: message, metaColor: metaColor),
-          ],
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerRight,
+                widthFactor: 1.0,
+                child: _TimeTickRow(message: message, metaColor: metaColor),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -1079,6 +1101,7 @@ class _BubbleShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      key: const ValueKey('chat_bubble_shell'),
       constraints: BoxConstraints(maxWidth: maxWidth),
       padding: padding,
       decoration: BoxDecoration(

@@ -33,6 +33,9 @@ public class AppNotification {
     @Column(nullable = false, length = 50)
     private String type = "SYSTEM";
 
+    @Column(name = "thread_id")
+    private Long threadId;
+
     @Column(name = "is_read", nullable = false)
     private boolean read = false;
 
@@ -41,9 +44,14 @@ public class AppNotification {
     private Instant createdAt;
 
     public AppNotification(User user, String title, String body, String type) {
+        this(user, title, body, type, null);
+    }
+
+    public AppNotification(User user, String title, String body, String type, Long threadId) {
         this.user = user;
         this.title = title;
         this.body = body;
         this.type = type != null ? type : "SYSTEM";
+        this.threadId = threadId;
     }
 }

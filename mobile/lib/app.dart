@@ -9,7 +9,9 @@ import 'core/theme.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'state/app_lock_provider.dart';
 import 'state/auth_provider.dart';
+import 'state/chat_provider.dart';
 import 'state/core_providers.dart';
+import 'state/in_app_notification_provider.dart';
 import 'state/locale_provider.dart';
 import 'state/push_token_provider.dart';
 import 'state/theme_provider.dart';
@@ -50,6 +52,8 @@ class _IshchiAppState extends ConsumerState<IshchiApp> with WidgetsBindingObserv
       case AppLifecycleState.resumed:
         realtime.connect();
         ref.read(appLockProvider.notifier).onAppResumed();
+        ref.read(chatThreadsProvider.notifier).refreshSilently();
+        ref.read(inAppNotificationsProvider.notifier).fetchFromBackend();
         break;
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:

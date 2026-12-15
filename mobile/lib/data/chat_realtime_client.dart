@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../core/api_config.dart';
 import '../core/token_storage.dart';
 import '../models/chat_models.dart';
+import '../models/in_app_notification.dart';
 
 sealed class ChatRealtimeEvent {
   const ChatRealtimeEvent();
@@ -56,6 +57,18 @@ class ChatReadReceiptEvent extends ChatRealtimeEvent {
 
   final int threadId;
   final int readerId;
+}
+
+class ChatNotificationPushEvent extends ChatRealtimeEvent {
+  const ChatNotificationPushEvent(this.notification);
+
+  final InAppNotification notification;
+}
+
+class ChatNotificationsClearedEvent extends ChatRealtimeEvent {
+  const ChatNotificationsClearedEvent({this.threadId});
+
+  final int? threadId;
 }
 
 /// Persistent RFC-6455 WebSocket connection (`/ws/chat`) with automatic
@@ -120,6 +133,9 @@ class ChatRealtimeClient {
 
       _socket = socket;
       _backoffSeconds = 2;
+      try {
+        socket.add('{"type":"ping"}');
+      } catch (_) {}
       _startPing();
 
       socket.listen(
@@ -166,7 +182,7 @@ class ChatRealtimeClient {
 
   void _startPing() {
     _pingTimer?.cancel();
-    _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+    _pingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       final sock = _socket;
       if (sock == null) return;
       try {
@@ -248,6 +264,19 @@ class ChatRealtimeClient {
               readerId: readerId,
             ));
           }
+          break;
+        case 'notification':
+          final nMap = map['notification'];
+          if (nMap is Map<String, dynamic>) {
+            _eventsController.add(ChatNotificationPushEvent(
+              InAppNotification.fromMap(nMap),
+            ));
+          }
+          break;
+        case 'notifications_cleared':
+          _eventsController.add(ChatNotificationsClearedEvent(
+            threadId: (map['threadId'] as num?)?.toInt(),
+          ));
           break;
       }
     } catch (_) {}

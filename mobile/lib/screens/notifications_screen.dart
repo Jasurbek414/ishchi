@@ -218,7 +218,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 const SizedBox(width: 8),
                 _FilterPill(
                   label: 'Tizim',
-                  count: 0,
+                  count: systemNotifications.length,
                   selected: _filterIndex == 3,
                   onTap: () => setState(() => _filterIndex = 3),
                 ),

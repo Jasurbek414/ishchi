@@ -47,7 +47,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             String type = root.path("type").asText("");
             switch (type) {
                 case "ping" -> {
-                    presenceService.heartbeat(userId);
+                    presenceService.touchSession(userId, session);
                     synchronized (session) {
                         if (session.isOpen()) {
                             session.sendMessage(new TextMessage("{\"type\":\"pong\"}"));
@@ -55,6 +55,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                     }
                 }
                 case "typing" -> {
+                    presenceService.touchSession(userId, session);
                     long threadId = root.path("threadId").asLong(-1);
                     boolean typing = root.path("typing").asBoolean(true);
                     if (threadId <= 0) return;
@@ -65,7 +66,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 }
                 case "presence" -> {
                     boolean online = root.path("online").asBoolean(true);
-                    if (!online) {
+                    if (online) {
+                        presenceService.touchSession(userId, session);
+                    } else {
+                        presenceService.unregisterSession(userId, session);
                         session.close(CloseStatus.NORMAL);
                     }
                 }

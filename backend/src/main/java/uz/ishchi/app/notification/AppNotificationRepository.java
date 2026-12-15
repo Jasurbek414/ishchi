@@ -24,4 +24,16 @@ public interface AppNotificationRepository extends JpaRepository<AppNotification
     @Modifying
     @Query("delete from AppNotification n where n.user.id = :userId")
     int deleteAllByUserId(@Param("userId") Long userId);
+
+    @Modifying
+    @Query("delete from AppNotification n where n.user.id = :userId and n.type = 'CHAT' and n.threadId = :threadId")
+    int deleteChatByUserIdAndThreadId(@Param("userId") Long userId, @Param("threadId") Long threadId);
+
+    @Modifying
+    @Query("delete from AppNotification n where n.user.id = :userId and n.type = 'CHAT' and n.threadId is null and n.title = :peerName")
+    int deleteLegacyChatByUserIdAndTitle(@Param("userId") Long userId, @Param("peerName") String peerName);
+
+    @Modifying
+    @Query("delete from AppNotification n where n.user.id = :userId and n.type = 'CHAT'")
+    int deleteAllChatByUserId(@Param("userId") Long userId);
 }
