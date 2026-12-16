@@ -163,7 +163,8 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
 
     final shellFinder = find.byKey(const ValueKey('chat_bubble_shell'));
     expect(shellFinder, findsOneWidget);
@@ -171,6 +172,9 @@ void main() {
     final screenWidth = tester.view.physicalSize.width / tester.view.devicePixelRatio;
     // Before fix, Align stretched short bubbles to 0.76 * screenWidth (~298px).
     expect(bubbleSize.width, lessThan(screenWidth * 0.45));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }
 
