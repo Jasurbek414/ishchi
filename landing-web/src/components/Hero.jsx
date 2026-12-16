@@ -18,14 +18,16 @@ const ROLES = [
   {
     icon: Search,
     title: 'Ish izlayapman',
-    text: "Yaqin atrofdagi kunlik va doimiy ishlarni ko'ring",
+    text: "Kunlik ishlar, vakansiya, hasharchi va mardikor e'lonlarini ko'ring",
     tint: 'bg-brand-100 text-brand-500',
+    href: '/vakansiyalar',
   },
   {
     icon: Hammer,
-    title: 'Usta kerak',
-    text: "E'lon bering — ustalar o'zi qo'ng'iroq qiladi",
+    title: 'Usta va xodim kerak',
+    text: "Santexnik, elektrik, quruvchi, hasharchi va xodimlarni toping",
     tint: 'bg-orange-100 text-orange-500',
+    href: '/ustalar',
   },
 ];
 
@@ -89,10 +91,10 @@ export default function Hero({ data, botUrl }) {
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-navy-700/70">{data.heroSubtitle}</p>
 
           <div className="mt-8 grid max-w-xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-            {ROLES.map(({ icon: Icon, title, text, tint }) => (
+            {ROLES.map(({ icon: Icon, title, text, tint, href }) => (
               <a
                 key={title}
-                href={PLAY_STORE_URL}
+                href={href}
                 className="group flex items-center gap-3.5 rounded-2xl border border-navy-900/8 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand-500/30 hover:shadow-lg hover:shadow-brand-500/10"
               >
                 <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tint}`}>

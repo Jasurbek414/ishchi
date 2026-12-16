@@ -80,7 +80,9 @@ public class SecurityConfig {
                                 "/admin", "/admin/**",
                                 "/tma", "/tma/**",
                                 "/", "/index.html", "/favicon.ico", "/assets/**", "/vite.svg", "/privacy.html", "/privacy",
-                                "/sitemap.xml", "/robots.txt"
+                                "/sitemap.xml", "/robots.txt",
+                                "/vakansiyalar", "/ish-bor", "/ustalar", "/xodimlar",
+                                "/kasb/**", "/hudud/**", "/ish/**"
                         ).permitAll()
                         // Reading banners stays public; the view/click counters do not, because
                         // anonymous POSTs let anyone inflate a banner's statistics at will.
