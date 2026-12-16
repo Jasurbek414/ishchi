@@ -626,6 +626,7 @@ public final class SeoHtmlRenderer {
                   <meta name="description" content="%s" />
                   <meta name="keywords" content="%s" />
                   <meta name="robots" content="%s" />
+                  <meta name="google-site-verification" content="el7P9zzo-GK6fVJlqUbus8tY4zlSX93QpI66ukQH07E" />
                   <link rel="canonical" href="%s" />
                   <meta name="geo.region" content="UZ" />
                   <meta name="geo.placename" content="Uzbekistan" />
