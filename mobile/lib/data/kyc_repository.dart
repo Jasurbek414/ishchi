@@ -28,10 +28,10 @@ class KycRepository {
         'documentType': documentType,
         if (documentNumber != null && documentNumber.trim().isNotEmpty) 'documentNumber': documentNumber.trim(),
         if (fullName != null && fullName.trim().isNotEmpty) 'fullName': fullName.trim(),
-        'passportFront': await MultipartFile.fromFile(passportFrontPath),
+        'passportFront': await ApiClient.imagePartFromFile(passportFrontPath),
         if (passportBackPath != null && passportBackPath.isNotEmpty)
-          'passportBack': await MultipartFile.fromFile(passportBackPath),
-        'selfie': await MultipartFile.fromFile(selfiePath),
+          'passportBack': await ApiClient.imagePartFromFile(passportBackPath),
+        'selfie': await ApiClient.imagePartFromFile(selfiePath),
       };
       return FormData.fromMap(map);
     });

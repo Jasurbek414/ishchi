@@ -514,7 +514,7 @@ class _PriceCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  Formatters.money(context, job.payment),
+                  Formatters.jobPayment(context, job.payment, job.paymentType),
                   style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 2),

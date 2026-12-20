@@ -124,17 +124,17 @@ class _AvatarPickerSheetState extends ConsumerState<AvatarPickerSheet> {
     _selectedUrl = widget.currentAvatarUrl;
   }
 
-  Future<void> _pickFromGallery() async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-      maxWidth: 1024,
-    );
-    if (file == null) return;
-
-    setState(() => _loading = true);
+  Future<void> _pickImage(ImageSource source) async {
     try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: 1024,
+      );
+      if (file == null || !mounted) return;
+
+      setState(() => _loading = true);
       await ref.read(profileProvider.notifier).uploadAvatar(file.path);
       if (mounted) {
         Navigator.pop(context);
@@ -149,9 +149,13 @@ class _AvatarPickerSheetState extends ConsumerState<AvatarPickerSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Rasmni yuklab bo'lmadi. Galereya/kamera ruxsatini va rasm formatini tekshiring."),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -281,13 +285,23 @@ class _AvatarPickerSheetState extends ConsumerState<AvatarPickerSheet> {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: _loading ? null : _pickFromGallery,
-                  icon: const Icon(PhosphorIconsBold.image, size: 20),
+                  onPressed: _loading ? null : () => _pickImage(ImageSource.gallery),
+                  icon: const Icon(PhosphorIconsBold.image, size: 19),
                   label: const Text("Galereyadan"),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _loading ? null : () => _pickImage(ImageSource.camera),
+                icon: const Icon(PhosphorIconsBold.camera, size: 19),
+                label: const Text("Kamera"),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
               ),
               if (widget.currentAvatarUrl != null && widget.currentAvatarUrl!.isNotEmpty) ...[

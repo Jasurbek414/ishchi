@@ -245,6 +245,23 @@ class ChatThreadsNotifier extends AsyncNotifier<List<ChatThread>> {
     _persistThreads(ref.read(authNotifierProvider).userId, updated);
   }
 
+  void clearThreadUnreadLocally(int threadId) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    var changed = false;
+    final next = [
+      for (final t in current)
+        if (t.id == threadId && t.unreadCount > 0)
+          (() {
+            changed = true;
+            return t.copyWith(unreadCount: 0);
+          })()
+        else
+          t,
+    ];
+    if (changed) state = AsyncData(next);
+  }
+
   Future<void> markThreadRead(int threadId) async {
     final current = state.valueOrNull;
     String? peerName;
@@ -380,11 +397,16 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
         ]);
       } else {
         if (current.any((m) => m.id == incoming.id)) return;
-        final next = [
-          for (final m in current)
-            if (!(m.id < 0 && incoming.isMe && m.text == incoming.text)) m,
-          incoming,
-        ];
+        var droppedOptimistic = false;
+        final next = <ChatMessageItem>[];
+        for (final m in current) {
+          if (!droppedOptimistic && m.id < 0 && incoming.isMe && m.text == incoming.text) {
+            droppedOptimistic = true;
+            continue;
+          }
+          next.add(m);
+        }
+        next.add(incoming);
         state = AsyncData(next);
         _persistMessages(next);
         if (!incoming.isMe) {
@@ -452,7 +474,9 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
       state = AsyncData(combined);
       _persistMessages(msgs);
       _clearThreadNotifications();
-      _ref.read(chatThreadsProvider.notifier).refreshSilently();
+      _ref.read(chatThreadsProvider.notifier)
+        ..clearThreadUnreadLocally(threadId)
+        ..refreshSilently();
     } catch (e, st) {
       if (!mounted) return;
       if (state.valueOrNull == null) {
@@ -533,6 +557,7 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
           caption: caption,
           replyToId: replyToId,
         );
+    if (!mounted) return;
     final current = state.valueOrNull ?? const [];
     if (!current.any((m) => m.id == msg.id)) {
       final updated = [...current, msg];
@@ -552,6 +577,7 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
           address: address,
           replyToId: replyToId,
         );
+    if (!mounted) return;
     final current = state.valueOrNull ?? const [];
     if (!current.any((m) => m.id == msg.id)) {
       final updated = [...current, msg];
@@ -566,6 +592,7 @@ class ChatMessagesNotifier extends StateNotifier<AsyncValue<List<ChatMessageItem
   Future<void> editMessage(int messageId, String newText) async {
     clearTyping();
     final updated = await _ref.read(chatRepositoryProvider).editMessage(messageId, newText);
+    if (!mounted) return;
     final current = state.valueOrNull ?? const [];
     final next = [
       for (final m in current)

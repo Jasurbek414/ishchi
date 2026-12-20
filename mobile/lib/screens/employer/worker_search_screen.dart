@@ -17,6 +17,7 @@ import '../../widgets/app_bottom_nav.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/brand_header.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/kyc_reminder.dart';
 import '../../widgets/worker_card.dart';
 import '../../widgets/worker_filter_sheet.dart';
 
@@ -403,6 +404,7 @@ class _WorkerSearchScreenState extends ConsumerState<WorkerSearchScreen> {
                             ],
                           ),
                           const SizedBox(height: 14),
+                          const KycHomeCard(),
                           // 4 Quick Category Tiles
                           Row(
                             children: [

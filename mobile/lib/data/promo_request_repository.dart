@@ -37,7 +37,7 @@ class PromoRequestRepository {
         '/promo-requests',
         () async => FormData.fromMap({
           ...map,
-          'image': await MultipartFile.fromFile(imagePath),
+          'image': await ApiClient.imagePartFromFile(imagePath),
         }),
       );
       return PromoRequestItem.fromJson(res);

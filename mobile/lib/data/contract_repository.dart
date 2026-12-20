@@ -49,16 +49,16 @@ class ContractRepository {
       }
 
       if (passportPhotoPath != null && passportPhotoPath.isNotEmpty) {
-        map['passportPhoto'] = await MultipartFile.fromFile(passportPhotoPath);
+        map['passportPhoto'] = await ApiClient.imagePartFromFile(passportPhotoPath);
       }
       if (passportBackPath != null && passportBackPath.isNotEmpty) {
-        map['passportBack'] = await MultipartFile.fromFile(passportBackPath);
+        map['passportBack'] = await ApiClient.imagePartFromFile(passportBackPath);
       }
       if (certificatePath != null && certificatePath.isNotEmpty) {
-        map['certificate'] = await MultipartFile.fromFile(certificatePath);
+        map['certificate'] = await ApiClient.imagePartFromFile(certificatePath);
       }
       if (toolsPhotoPath != null && toolsPhotoPath.isNotEmpty) {
-        map['toolsPhoto'] = await MultipartFile.fromFile(toolsPhotoPath);
+        map['toolsPhoto'] = await ApiClient.imagePartFromFile(toolsPhotoPath);
       }
 
       return FormData.fromMap(map);

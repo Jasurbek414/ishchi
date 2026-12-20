@@ -133,7 +133,7 @@ class _JobManageScreenState extends ConsumerState<JobManageScreen> {
             const SizedBox(height: 8),
             Text('${job.regionName}, ${job.districtName}', style: TextStyle(color: cs.onSurfaceVariant)),
             const SizedBox(height: 4),
-            Text(Formatters.money(context, job.payment),
+            Text(Formatters.jobPayment(context, job.payment, job.paymentType),
                 style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 16),
             Text(job.description, style: const TextStyle(height: 1.4)),

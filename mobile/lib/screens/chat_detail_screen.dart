@@ -131,7 +131,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     XFile? xfile;
     try {
       xfile = await picker.pickImage(source: source, imageQuality: 82, maxWidth: 1440);
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Kamera yoki galereyaga ruxsat berilmadi')),
@@ -146,11 +146,16 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
             xfile.path,
             replyToId: _replyingTo?.id,
           );
+      if (!mounted) return;
       setState(() => _replyingTo = null);
       _scrollToBottom();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Rasm yuborib bo'lmadi. Ruxsatlarni va internetni tekshiring."),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -172,6 +177,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
             addr,
             replyToId: _replyingTo?.id,
           );
+      if (!mounted) return;
       setState(() => _replyingTo = null);
       _scrollToBottom();
     } catch (e) {

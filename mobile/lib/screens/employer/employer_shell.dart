@@ -5,6 +5,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../l10n/l10n_x.dart';
 import '../../state/chat_provider.dart';
 import '../../widgets/app_bottom_nav.dart';
+import '../../widgets/kyc_reminder.dart';
 import '../messages_screen.dart';
 import '../profile_screen.dart';
 import 'my_jobs_screen.dart';
@@ -54,13 +55,15 @@ class _EmployerShellState extends ConsumerState<EmployerShell> {
       ),
     ];
 
-    return Scaffold(
-      extendBody: true,
-      body: IndexedStack(index: _index, children: _screens),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
-        items: items,
+    return KycReminderObserver(
+      child: Scaffold(
+        extendBody: true,
+        body: IndexedStack(index: _index, children: _screens),
+        bottomNavigationBar: AppBottomNav(
+          currentIndex: _index,
+          onTap: (i) => setState(() => _index = i),
+          items: items,
+        ),
       ),
     );
   }

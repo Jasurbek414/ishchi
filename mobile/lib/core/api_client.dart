@@ -217,6 +217,21 @@ class ApiClient {
     await _guarded(() => _dio.delete(path));
   }
 
+  static Future<MultipartFile> imagePartFromFile(String filePath) {
+    final lower = filePath.toLowerCase();
+    final subType = lower.endsWith('.png')
+        ? 'png'
+        : lower.endsWith('.webp')
+            ? 'webp'
+            : 'jpeg';
+    final fileName = filePath.split(RegExp(r'[/\\]')).last;
+    return MultipartFile.fromFile(
+      filePath,
+      filename: fileName.isEmpty ? 'upload.jpg' : fileName,
+      contentType: DioMediaType('image', subType),
+    );
+  }
+
   Future<Map<String, dynamic>> postMultipart(String path, Future<FormData> Function() buildFormData) async {
     final response = await _guardedMultipart(path, buildFormData);
     return _asMap(response.data);

@@ -310,6 +310,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                     context.push('/chat/${item.chatThreadId}');
                                   } else if (item.jobId != null) {
                                     context.push('/worker/jobs/${item.jobId}');
+                                  } else if (item.data['route']?.toString() == '/profile/kyc' ||
+                                      item.id.startsWith('kyc_reminder_') ||
+                                      (item.data['type']?.toString().startsWith('kyc') ?? false)) {
+                                    context.push('/profile/kyc');
                                   }
                                 },
                                 onDismissed: () {

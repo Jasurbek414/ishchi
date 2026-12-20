@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../core/api_config.dart';
 import '../core/formatters.dart';
 import '../l10n/l10n_x.dart';
 import '../models/enums.dart';
@@ -117,11 +119,22 @@ class JobCard extends StatelessWidget {
                       color: isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.35) : const Color(0xFFEAF1FE),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(
-                      _categoryIcon(),
-                      size: 22,
-                      color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF0B4DBB),
-                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: job.images.isNotEmpty
+                        ? CachedNetworkImage(
+                            imageUrl: ApiConfig.resolveMediaUrl(job.images.first.url),
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => Icon(
+                              _categoryIcon(),
+                              size: 22,
+                              color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF0B4DBB),
+                            ),
+                          )
+                        : Icon(
+                            _categoryIcon(),
+                            size: 22,
+                            color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF0B4DBB),
+                          ),
                   ),
                   const SizedBox(width: 11),
                   Expanded(
@@ -249,12 +262,16 @@ class JobCard extends StatelessWidget {
                 children: [
                   const Icon(PhosphorIconsRegular.money, size: 16, color: Color(0xFF0B4DBB)),
                   const SizedBox(width: 5),
-                  Text(
-                    Formatters.money(context, job.payment),
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0B4DBB),
+                  Flexible(
+                    child: Text(
+                      Formatters.jobPayment(context, job.payment, job.paymentType),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0B4DBB),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),

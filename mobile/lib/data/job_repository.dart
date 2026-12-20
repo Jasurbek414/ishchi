@@ -208,7 +208,7 @@ class JobRepository {
   Future<List<JobImage>> uploadImages(int jobId, List<String> filePaths) async {
     // Built on demand so a retry after a token refresh gets fresh file streams.
     final res = await _client.postMultipartList('/jobs/$jobId/images', () async => FormData.fromMap({
-          'files': [for (final path in filePaths) await MultipartFile.fromFile(path)],
+          'files': [for (final path in filePaths) await ApiClient.imagePartFromFile(path)],
         }));
     return res.map((e) => JobImage.fromJson(e as Map<String, dynamic>)).toList();
   }

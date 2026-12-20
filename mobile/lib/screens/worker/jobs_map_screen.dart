@@ -215,7 +215,11 @@ class _JobMapCard extends ConsumerWidget {
           SignalBadge(icon: Icons.check_circle_outline, label: l10n.respondedLabel, color: Colors.green.shade700),
       ],
       facts: [
-        MapFact(icon: Icons.payments_outlined, text: Formatters.money(context, job.payment), strong: true),
+        MapFact(
+          icon: Icons.payments_outlined,
+          text: Formatters.jobPayment(context, job.payment, job.paymentType),
+          strong: true,
+        ),
         if (distance != null) MapFact(icon: Icons.near_me_outlined, text: distance!),
         MapFact(icon: Icons.schedule, text: Formatters.timeAgo(context, job.createdAt)),
       ],
@@ -319,7 +323,7 @@ class _JobBottomTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    Formatters.money(context, job.payment),
+                    Formatters.jobPayment(context, job.payment, job.paymentType),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w800,

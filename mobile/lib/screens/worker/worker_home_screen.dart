@@ -21,6 +21,7 @@ import '../../widgets/app_bottom_nav.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/brand_header.dart';
 import '../../widgets/job_card.dart';
+import '../../widgets/kyc_reminder.dart';
 import '../../widgets/role_switch_sheet.dart';
 import '../../widgets/unlock_job_sheet.dart';
 import '../../widgets/user_avatar.dart';
@@ -330,7 +331,9 @@ class _WorkerHomeScreenState extends ConsumerState<WorkerHomeScreen> {
                         busy: _togglingAvailability,
                         onToggle: () => _toggleAvailability(available),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
+                      const KycHomeCard(),
+                      const SizedBox(height: 4),
 
                       // Quick Profession Filter Chips
                       if (profile.professions.isNotEmpty) ...[

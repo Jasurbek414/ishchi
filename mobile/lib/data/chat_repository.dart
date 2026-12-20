@@ -98,18 +98,9 @@ class ChatRepository {
     String? caption,
     int? replyToId,
   }) async {
-    final lower = filePath.toLowerCase();
-    final subType = lower.endsWith('.png')
-        ? 'png'
-        : lower.endsWith('.webp')
-            ? 'webp'
-            : 'jpeg';
     final res = await _client.postMultipart('/chats/threads/$threadId/media', () async {
       return FormData.fromMap({
-        'file': await MultipartFile.fromFile(
-          filePath,
-          contentType: DioMediaType('image', subType),
-        ),
+        'file': await ApiClient.imagePartFromFile(filePath),
         if (caption != null && caption.isNotEmpty) 'caption': caption,
         if (replyToId != null) 'replyToId': replyToId,
       });
