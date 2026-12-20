@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ishchi/core/token_storage.dart';
 import 'package:ishchi/models/chat_models.dart';
 import 'package:ishchi/models/in_app_notification.dart';
 import 'package:ishchi/screens/chat_detail_screen.dart';
@@ -8,6 +9,34 @@ import 'package:ishchi/state/chat_provider.dart';
 import 'package:ishchi/state/core_providers.dart';
 import 'package:ishchi/state/in_app_notification_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _MemoryTokenStorage implements TokenStorage {
+  @override
+  Future<String?> get accessToken async => null;
+  @override
+  Future<String?> get appPin async => null;
+  @override
+  Future<void> clear() async {}
+  @override
+  Future<void> clearAppPin() async {}
+  @override
+  Future<String?> get refreshToken async => null;
+  @override
+  Future<String?> get role async => null;
+  @override
+  Future<void> saveAccessToken(String accessToken) async {}
+  @override
+  Future<void> saveAppPin(String pin) async {}
+  @override
+  Future<void> saveSession({
+    required String accessToken,
+    required String refreshToken,
+    required int userId,
+    required String role,
+  }) async {}
+  @override
+  Future<int?> get userId async => null;
+}
 
 class _FakeThreads extends ChatThreadsNotifier {
   _FakeThreads(this.items);
@@ -74,6 +103,7 @@ void main() {
   });
 
   test('InAppNotification extracts top-level threadId from REST payload and clears by thread', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final n1 = InAppNotification.fromMap({
@@ -101,6 +131,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        tokenStorageProvider.overrideWithValue(_MemoryTokenStorage()),
         inAppNotificationsProvider.overrideWith(
           (ref) => InAppNotificationNotifier(ref, userId: 7, authenticated: true),
         ),
@@ -116,6 +147,7 @@ void main() {
     notifier.clearChatNotificationsForThread(55);
     final remaining = container.read(inAppNotificationsProvider);
     expect(remaining.map((e) => e.id).toList(), ['102']);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
   });
 
   testWidgets('Chat message bubble wraps short text tightly instead of stretching to maxWidth', (tester) async {
