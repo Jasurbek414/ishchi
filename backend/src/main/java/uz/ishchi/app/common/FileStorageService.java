@@ -28,7 +28,7 @@ public class FileStorageService {
 
     private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 
-    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp");
 
     private static final String URL_PREFIX = "/uploads/";
 
@@ -60,18 +60,25 @@ public class FileStorageService {
         return storeImage(file, "contracts");
     }
 
-    /**
-     * Stores sensitive KYC images (passport/ID card & selfie) inside a dedicated private
-     * directory that is explicitly denied on the static {@code /uploads/**} handler and
-     * only readable via authenticated owner/admin endpoints.
-     */
-    public String storePrivateKycDocument(MultipartFile file) {
+    private record ValidatedImage(byte[] bytes, String contentType) {
+    }
+
+    private ValidatedImage readAndValidateImage(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw ApiException.badRequest("Fayl bo'sh bo'lishi mumkin emas");
         }
+        // Mobile clients (e.g. Dio MultipartFile.fromFile without explicit contentType) often send
+        // application/octet-stream for gallery images; magic bytes below decide the true image type.
         String declaredType = file.getContentType();
-        if (declaredType == null || !ALLOWED_CONTENT_TYPES.contains(declaredType)) {
-            throw ApiException.badRequest("Faqat JPEG, PNG yoki WEBP formatdagi rasm yuklash mumkin");
+        if (declaredType != null) {
+            String normalized = declaredType.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
+            boolean allowedDeclared = ALLOWED_CONTENT_TYPES.contains(normalized)
+                    || normalized.equals("application/octet-stream")
+                    || normalized.equals("application/binary")
+                    || normalized.startsWith("image/");
+            if (!allowedDeclared) {
+                throw ApiException.badRequest("Faqat JPEG, PNG yoki WEBP formatdagi rasm yuklash mumkin");
+            }
         }
         byte[] bytes;
         try {
@@ -84,7 +91,17 @@ public class FileStorageService {
             throw ApiException.badRequest("Fayl haqiqiy rasm emas (JPEG, PNG yoki WEBP kutilgan)");
         }
         byte[] stored = "image/jpeg".equals(actualType) ? downscaleIfLarge(bytes, actualType) : bytes;
-        String extension = switch (actualType) {
+        return new ValidatedImage(stored, actualType);
+    }
+
+    /**
+     * Stores sensitive KYC images (passport/ID card & selfie) inside a dedicated private
+     * directory that is explicitly denied on the static {@code /uploads/**} handler and
+     * only readable via authenticated owner/admin endpoints.
+     */
+    public String storePrivateKycDocument(MultipartFile file) {
+        ValidatedImage img = readAndValidateImage(file);
+        String extension = switch (img.contentType()) {
             case "image/png" -> ".png";
             case "image/webp" -> ".webp";
             default -> ".jpg";
@@ -94,7 +111,7 @@ public class FileStorageService {
         Path target = dir.resolve(filename);
         try {
             Files.createDirectories(dir);
-            Files.copy(new ByteArrayInputStream(stored), target, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(new ByteArrayInputStream(img.bytes()), target, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new IllegalStateException("KYC hujjatini saqlab bo'lmadi", e);
         }
@@ -174,30 +191,8 @@ public class FileStorageService {
     }
 
     private String storeImage(MultipartFile file, String subfolder) {
-        if (file == null || file.isEmpty()) {
-            throw ApiException.badRequest("Fayl bo'sh bo'lishi mumkin emas");
-        }
-        String declaredType = file.getContentType();
-        if (declaredType == null || !ALLOWED_CONTENT_TYPES.contains(declaredType)) {
-            throw ApiException.badRequest("Faqat JPEG, PNG yoki WEBP formatdagi rasm yuklash mumkin");
-        }
-        byte[] bytes;
-        try {
-            bytes = file.getBytes();
-        } catch (IOException e) {
-            throw new IllegalStateException("Faylni o'qib bo'lmadi", e);
-        }
-        // The declared Content-Type is just a header the uploader chose, so it proves nothing.
-        // Trusting it alone allowed storing arbitrary bytes under an image name and serving them
-        // back from /uploads on our own origin. The real type comes from the magic bytes.
-        String actualType = sniffImageType(bytes);
-        if (actualType == null) {
-            throw ApiException.badRequest("Fayl haqiqiy rasm emas (JPEG, PNG yoki WEBP kutilgan)");
-        }
-        // Only photographs are re-encoded. A PNG or WEBP may be carrying transparency that turning it
-        // into a JPEG would flatten, and those are rarely the multi-megabyte case anyway.
-        byte[] stored = "image/jpeg".equals(actualType) ? downscaleIfLarge(bytes, actualType) : bytes;
-        return writeToDisk(new ByteArrayInputStream(stored), actualType, subfolder);
+        ValidatedImage img = readAndValidateImage(file);
+        return writeToDisk(new ByteArrayInputStream(img.bytes()), img.contentType(), subfolder);
     }
 
     /** @return the canonical content type the bytes actually are, or {@code null} if unrecognised. */

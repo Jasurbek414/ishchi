@@ -564,8 +564,13 @@ public class SeoService {
                 && !j.getEmployer().getFirstName().isBlank())
                 ? j.getEmployer().getFirstName().trim()
                 : "Ish beruvchi";
-        String unitSuffix = j.getPaymentType() == PaymentType.DAILY_RATE ? " so'm / kun" : " so'm";
-        String formattedPay = formatUzs(j.getPayment()) + unitSuffix;
+        String formattedPay;
+        if (j.getPayment() == null || j.getPayment().compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            formattedPay = "Kelishiladi";
+        } else {
+            String unitSuffix = j.getPaymentType() == PaymentType.DAILY_RATE ? " so'm / kun" : " so'm";
+            formattedPay = formatUzs(j.getPayment()) + unitSuffix;
+        }
         String jobTypeLabel = switch (j.getJobType() != null ? j.getJobType() : JobType.DAILY) {
             case DAILY -> "Kunlik ish";
             case TEMPORARY -> "Vaqtinchalik ish";

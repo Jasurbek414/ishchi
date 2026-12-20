@@ -345,6 +345,19 @@ public final class SeoHtmlRenderer {
                 ? job.expiresAt()
                 : (job.createdAt() != null ? job.createdAt() : Instant.now()).plus(30, ChronoUnit.DAYS)).toString();
 
+        boolean hasPositiveSalary = job.rawPayment() != null && job.rawPayment().compareTo(java.math.BigDecimal.ZERO) > 0;
+        String salaryJsonLd = hasPositiveSalary ? """
+                      ,
+                      "baseSalary": {
+                        "@type": "MonetaryAmount",
+                        "currency": "UZS",
+                        "value": {
+                          "@type": "QuantitativeValue",
+                          "value": %s,
+                          "unitText": "%s"
+                        }
+                      }""" .formatted(job.rawPayment().toPlainString(), unitText) : "";
+
         String jsonLd = """
                 <script type="application/ld+json">
                 {
@@ -379,16 +392,7 @@ public final class SeoHtmlRenderer {
                           "addressRegion": "%s",
                           "addressLocality": "%s"
                         }
-                      },
-                      "baseSalary": {
-                        "@type": "MonetaryAmount",
-                        "currency": "UZS",
-                        "value": {
-                          "@type": "QuantitativeValue",
-                          "value": %s,
-                          "unitText": "%s"
-                        }
-                      }
+                      }%s
                     }
                   ]
                 }
@@ -406,8 +410,7 @@ public final class SeoHtmlRenderer {
                 jEsc(siteRoot),
                 jEsc(job.regionName()),
                 jEsc(job.districtName().isBlank() ? job.regionName() : job.districtName()),
-                job.rawPayment() != null ? job.rawPayment().toPlainString() : "0",
-                unitText
+                salaryJsonLd
         );
 
         StringBuilder body = new StringBuilder(4096);

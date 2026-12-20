@@ -59,6 +59,15 @@ class FileStorageServiceTest {
     }
 
     @Test
+    void acceptsRealImagesSentAsOctetStream(@TempDir Path dir) {
+        MockMultipartFile galleryJpeg = new MockMultipartFile("file", "photo.jpg", "application/octet-stream", JPEG_HEADER);
+
+        String url = service(dir).storeAvatar(galleryJpeg);
+
+        assertThat(url).startsWith("/uploads/avatars/").endsWith(".jpg");
+    }
+
+    @Test
     void telegramPhotosGoThroughTheSameCheck(@TempDir Path dir) {
         FileStorageService service = service(dir);
 

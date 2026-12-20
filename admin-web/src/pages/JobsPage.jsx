@@ -81,7 +81,9 @@ const APP_STATUS_LABELS = {
 const fmt = (n) => Number(n ?? 0).toLocaleString('uz-UZ');
 
 function formatPayment(job) {
-  const amount = fmt(job.payment);
+  const numeric = Number(job?.payment ?? 0);
+  if (!(numeric > 0)) return 'Kelishiladi';
+  const amount = fmt(numeric);
   return job.paymentType === 'DAILY_RATE' ? `${amount} so'm/kun` : `${amount} so'm`;
 }
 
