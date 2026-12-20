@@ -126,8 +126,19 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   }
 
   Future<void> _pickAndSendImage(ImageSource source) async {
+    if (_sending) return;
     final picker = ImagePicker();
-    final xfile = await picker.pickImage(source: source, imageQuality: 82, maxWidth: 1440);
+    XFile? xfile;
+    try {
+      xfile = await picker.pickImage(source: source, imageQuality: 82, maxWidth: 1440);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Kamera yoki galereyaga ruxsat berilmadi')),
+        );
+      }
+      return;
+    }
     if (xfile == null || !mounted) return;
     setState(() => _sending = true);
     try {
@@ -147,6 +158,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   }
 
   Future<void> _pickAndSendLocation() async {
+    if (_sending) return;
     final picked = await Navigator.of(context).push<LatLng>(
       MaterialPageRoute(builder: (_) => const LocationPickerScreen()),
     );

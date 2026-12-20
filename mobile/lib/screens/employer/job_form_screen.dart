@@ -253,11 +253,19 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
       );
       return;
     }
-    final picked = await ImagePicker().pickMultiImage(imageQuality: 85);
-    if (picked.isEmpty) return;
-    setState(() {
-      _pendingImages.addAll(picked.take(remaining));
-    });
+    try {
+      final picked = await ImagePicker().pickMultiImage(imageQuality: 85);
+      if (!mounted || picked.isEmpty) return;
+      setState(() {
+        _pendingImages.addAll(picked.take(remaining));
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Galereyaga ruxsat berilmadi')),
+        );
+      }
+    }
   }
 
   Future<void> _removeExistingImage(JobImage image) async {
@@ -274,13 +282,18 @@ class _JobFormScreenState extends ConsumerState<JobFormScreen> {
 
   Future<void> _pickStartDate() async {
     final now = DateTime.now();
+    final minAllowed = now.subtract(const Duration(days: 1));
+    final maxAllowed = now.add(const Duration(days: 365));
+    final initial = _startDate ?? now;
+    final firstDate = initial.isBefore(minAllowed) ? initial : minAllowed;
+    final lastDate = initial.isAfter(maxAllowed) ? initial : maxAllowed;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _startDate ?? now,
-      firstDate: now.subtract(const Duration(days: 1)),
-      lastDate: now.add(const Duration(days: 365)),
+      initialDate: initial,
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
-    if (picked != null) setState(() => _startDate = picked);
+    if (picked != null && mounted) setState(() => _startDate = picked);
   }
 
   String _combinedDescription() {

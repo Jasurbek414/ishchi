@@ -3,19 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/enums.dart';
 import 'app_lock_provider.dart';
 import 'app_settings_provider.dart';
-import 'application_providers.dart';
-import 'chat_provider.dart';
-import 'contract_providers.dart';
 import 'core_providers.dart';
 import 'employer_providers.dart';
 import 'in_app_notification_provider.dart';
 import 'job_providers.dart';
 import 'kyc_providers.dart';
-import 'profile_provider.dart';
 import 'promo_banner_providers.dart';
-import 'saved_jobs_provider.dart';
-import 'saved_search_providers.dart';
-import 'wallet_provider.dart';
 import 'worker_providers.dart';
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
@@ -88,8 +81,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } catch (_) {}
     }
     _ref.read(appLockProvider.notifier).resetOnLogout();
-    _invalidateUserScopedProviders();
     state = const AuthState(status: AuthStatus.unauthenticated);
+    _invalidateUserScopedProviders();
   }
 
   Future<void> login({required String phone, required String password}) async {
@@ -100,8 +93,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           userId: result.userId,
           role: result.role.apiValue,
         );
-    _invalidateUserScopedProviders();
     state = AuthState(status: AuthStatus.authenticated, role: result.role, userId: result.userId);
+    _invalidateUserScopedProviders();
   }
 
   Future<void> switchRole({List<int>? professionIds}) async {
@@ -112,8 +105,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           userId: result.userId,
           role: result.role.apiValue,
         );
-    _invalidateUserScopedProviders();
     state = AuthState(status: AuthStatus.authenticated, role: result.role, userId: result.userId);
+    _invalidateUserScopedProviders();
   }
 
   Future<void> logout() async {
@@ -133,17 +126,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   void _invalidateUserScopedProviders() {
-    _ref.invalidate(profileProvider);
-    _ref.invalidate(walletProvider);
-    _ref.invalidate(walletTransactionsProvider);
-    _ref.invalidate(starTransactionsProvider);
-    _ref.invalidate(chatThreadsProvider);
-    _ref.invalidate(savedJobsProvider);
-    _ref.invalidate(savedSearchesProvider);
-    _ref.invalidate(myApplicationsProvider);
-    _ref.invalidate(contractStatusProvider);
+    // Providers that watch authNotifierProvider directly (profileProvider,
+    // walletProvider, walletTransactionsProvider, starTransactionsProvider,
+    // chatThreadsProvider, savedJobsProvider, savedSearchesProvider,
+    // myApplicationsProvider, contractStatusProvider, inAppNotificationsProvider)
+    // rebuild automatically when auth state changes; invalidating them from
+    // AuthNotifier causes Riverpod CircularDependencyError.
     _ref.invalidate(kycStatusProvider);
-    _ref.invalidate(inAppNotificationsProvider);
     _ref.invalidate(appSettingsProvider);
     _ref.invalidate(myJobsProvider);
     _ref.invalidate(jobsSearchProvider);

@@ -35,7 +35,6 @@ import '../screens/worker/worker_shell.dart';
 import '../screens/worker/worker_contract_screen.dart';
 import '../state/auth_provider.dart';
 import 'navigator_key.dart';
-import 'push_notifications.dart';
 import 'router_refresh.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -67,11 +66,6 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // authenticated
       if (path == '/splash' || isPublic) {
-        final pending = PushNotifications.pendingRoute;
-        if (pending != null) {
-          PushNotifications.pendingRoute = null;
-          return pending;
-        }
         return homePathFor(auth.role!);
       }
       if (path.startsWith('/profile/') || path.startsWith('/notifications') || path.startsWith('/chat/')) return null;

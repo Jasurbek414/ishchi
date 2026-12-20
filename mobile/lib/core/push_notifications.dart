@@ -17,13 +17,19 @@ class PushNotifications {
   static String? pendingRoute;
 
   static void navigateForMessage(RemoteMessage? message) {
-    final target = _routeForMessage(message);
+    _navigateToRoute(_routeForMessage(message));
+  }
+
+  static void _navigateToRoute(String target) {
     final context = rootNavigatorKey.currentContext;
     if (context != null) {
       try {
-        GoRouter.of(context).push(target);
-        pendingRoute = null;
-        return;
+        final loc = GoRouter.of(context).routeInformationProvider.value.uri.path;
+        if (loc != '/splash' && loc != '/login') {
+          GoRouter.of(context).push(target);
+          pendingRoute = null;
+          return;
+        }
       } catch (_) {}
     }
     pendingRoute = target;
@@ -71,15 +77,29 @@ class PushNotifications {
     await _localNotifications.initialize(
       const InitializationSettings(
         android: AndroidInitializationSettings('@drawable/ic_stat_notification'),
-        iOS: DarwinInitializationSettings(),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
       ),
       onDidReceiveNotificationResponse: (response) {
-        _handleTap(null);
+        final payload = response.payload;
+        if (payload != null && payload.isNotEmpty) {
+          _navigateToRoute(payload);
+        } else {
+          _handleTap(null);
+        }
       },
     );
     await _localNotifications
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
         ?.createNotificationChannel(_channel);
+    await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+      alert: false,
+      badge: true,
+      sound: false,
+    );
 
     FirebaseMessaging.onMessage.listen(_showForegroundNotification);
 
@@ -89,7 +109,10 @@ class PushNotifications {
 
     final initial = await FirebaseMessaging.instance.getInitialMessage();
     if (initial != null) {
-      _handleTap(initial);
+      if (onMessageReceived != null) {
+        onMessageReceived!(initial);
+      }
+      pendingRoute = _routeForMessage(initial);
     }
   }
 
@@ -128,6 +151,7 @@ class PushNotifications {
     if (notification == null) return;
     final threadId = int.tryParse((message.data['threadId'] ?? message.data['thread_id'] ?? '').toString());
     final notifId = threadId != null ? (200000 + threadId) : notification.hashCode;
+    final payload = threadId != null ? '/chat/$threadId' : '/notifications';
     _localNotifications.show(
       notifId,
       notification.title,
@@ -145,6 +169,7 @@ class PushNotifications {
         ),
         iOS: const DarwinNotificationDetails(),
       ),
+      payload: payload,
     );
   }
 }

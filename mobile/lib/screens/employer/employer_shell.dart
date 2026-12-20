@@ -55,7 +55,7 @@ class _EmployerShellState extends ConsumerState<EmployerShell> {
     ];
 
     return Scaffold(
-      extendBody: false,
+      extendBody: true,
       body: IndexedStack(index: _index, children: _screens),
       bottomNavigationBar: AppBottomNav(
         currentIndex: _index,

@@ -54,7 +54,7 @@ class _WorkerShellState extends ConsumerState<WorkerShell> {
     ];
 
     return Scaffold(
-      extendBody: false,
+      extendBody: true,
       body: IndexedStack(index: _index, children: screens),
       bottomNavigationBar: AppBottomNav(
         currentIndex: _index,

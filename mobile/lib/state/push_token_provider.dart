@@ -20,13 +20,21 @@ class PushTokenSync {
       final granted = await PushNotifications.instance.requestPermission();
       if (!granted) return;
 
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token != null) await _register(token);
-
       if (!_refreshListenerAttached) {
         _refreshListenerAttached = true;
         FirebaseMessaging.instance.onTokenRefresh.listen(_register);
       }
+
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        for (var i = 0; i < 6; i++) {
+          final apns = await FirebaseMessaging.instance.getAPNSToken();
+          if (apns != null) break;
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+      }
+
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null) await _register(token);
     } catch (e) {
       // Push notifications are a nice-to-have — never let a Firebase hiccup
       // (e.g. no google-services config on a dev build) break the app.
@@ -36,7 +44,12 @@ class PushTokenSync {
 
   Future<void> _register(String token) async {
     try {
-      await _ref.read(notificationRepositoryProvider).registerToken(token);
+      final platform = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+          ? 'IOS'
+          : 'ANDROID';
+      await _ref
+          .read(notificationRepositoryProvider)
+          .registerToken(token, platform: platform);
     } catch (_) {
       // best-effort
     }

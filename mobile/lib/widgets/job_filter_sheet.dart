@@ -135,6 +135,7 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                 items: [
                   DropdownMenuItem(value: 'newest', child: Text(context.l10n.sortNewest)),
                   DropdownMenuItem(value: 'highest_pay', child: Text(context.l10n.sortHighestPay)),
+                  const DropdownMenuItem(value: 'nearest', child: Text('Eng yaqinlari')),
                 ],
                 onChanged: (v) => setState(() => _sort = v ?? 'newest'),
               ),

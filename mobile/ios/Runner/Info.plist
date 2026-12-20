@@ -27,22 +27,28 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tel</string>
+		<string>sms</string>
+		<string>geo</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Profil rasmini suratga olish uchun kameraga ruxsat kerak</string>
+	<string>Profil rasmi hamda shaxsni tasdiqlash (KYC) uchun hujjat va selfi suratga olishda kameraga ruxsat kerak</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Kontaktlaringiz orasidan Ishchi foydalanuvchilarini topish uchun ruxsat kerak</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Yaqin atrofdagi buyurtmalar va ishchilarni xaritada ko'rsatish uchun joylashuvingiz kerak</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Yaqin atrofdagi buyurtmalar va ishchilarni xaritada ko'rsatish uchun joylashuvingiz kerak</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Profil rasmini yuklash uchun galereyaga ruxsat kerak</string>
+	<string>Profil rasmi va shaxsni tasdiqlash (KYC) hujjatlarini yuklash uchun galereyaga ruxsat kerak</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -66,6 +72,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

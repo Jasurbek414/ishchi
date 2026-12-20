@@ -25,8 +25,19 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   String? _error;
   String? _telegramLinkUrl;
 
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    _codeController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  String _cleanPhone(String raw) => raw.replaceAll(RegExp(r'\s+'), '').trim();
+
   Future<void> _sendCode() async {
-    if (!RegExp(r'^\+998\d{9}$').hasMatch(_phoneController.text.trim())) {
+    final phone = _cleanPhone(_phoneController.text);
+    if (!RegExp(r'^\+998\d{9}$').hasMatch(phone)) {
       setState(() => _error = context.l10n.phoneFormatError);
       return;
     }
@@ -35,20 +46,22 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       _error = null;
     });
     try {
-      final result = await ref.read(authRepositoryProvider).forgotPassword(_phoneController.text.trim());
+      final result = await ref.read(authRepositoryProvider).forgotPassword(phone);
+      if (!mounted) return;
       if (result.telegramLinkUrl != null) {
         setState(() => _telegramLinkUrl = result.telegramLinkUrl);
       } else {
         setState(() => _codeSent = true);
       }
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _reset() async {
+    final phone = _cleanPhone(_phoneController.text);
     if (_codeController.text.trim().length < 4 || _passwordController.text.length < 6) {
       setState(() => _error = context.l10n.resetPasswordFormError);
       return;
@@ -59,7 +72,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     });
     try {
       await ref.read(authRepositoryProvider).resetPassword(
-            phone: _phoneController.text.trim(),
+            phone: phone,
             code: _codeController.text.trim(),
             newPassword: _passwordController.text,
           );
@@ -69,7 +82,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         SnackBar(content: Text(context.l10n.passwordResetSuccess)),
       );
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -95,7 +108,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               if (_telegramLinkUrl != null) ...[
                 const SizedBox(height: 20),
                 TelegramLinkWaiting(
-                  phone: _phoneController.text.trim(),
+                  phone: _cleanPhone(_phoneController.text),
                   linkUrl: _telegramLinkUrl!,
                   onLinked: () => setState(() {
                     _telegramLinkUrl = null;

@@ -130,7 +130,9 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
     });
 
     try {
-      final granted = await FlutterContacts.requestPermission(readonly: true);
+      final permStatus = await FlutterContacts.permissions.request(PermissionType.read);
+      final granted = permStatus == PermissionStatus.granted ||
+          permStatus == PermissionStatus.limited;
       if (!mounted) return;
       if (!granted) {
         setState(() {
@@ -141,9 +143,8 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
         return;
       }
 
-      final contacts = await FlutterContacts.getContacts(
-        withProperties: true,
-        withPhoto: false,
+      final contacts = await FlutterContacts.getAll(
+        properties: {ContactProperty.name, ContactProperty.phone},
       );
       if (!mounted) return;
 
@@ -159,7 +160,8 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
           }
         }
         if (nums.isEmpty) continue;
-        final name = c.displayName.trim().isNotEmpty ? c.displayName.trim() : nums.first;
+        final display = (c.displayName ?? '').trim();
+        final name = display.isNotEmpty ? display : nums.first;
         rawEntries.add(DevicePhoneContact(displayName: name, phones: nums));
       }
 
@@ -313,8 +315,8 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildGlobalSearchTab(isDark, scrollCtrl),
-                _buildPhoneContactsTab(isDark, scrollCtrl),
+                _buildGlobalSearchTab(isDark, _tabController.index == 0 ? scrollCtrl : null),
+                _buildPhoneContactsTab(isDark, _tabController.index == 1 ? scrollCtrl : null),
               ],
             ),
           ),
@@ -323,7 +325,7 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
     );
   }
 
-  Widget _buildGlobalSearchTab(bool isDark, ScrollController scrollCtrl) {
+  Widget _buildGlobalSearchTab(bool isDark, ScrollController? scrollCtrl) {
     return Column(
       children: [
         Padding(
@@ -384,7 +386,7 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
     );
   }
 
-  Widget _buildPhoneContactsTab(bool isDark, ScrollController scrollCtrl) {
+  Widget _buildPhoneContactsTab(bool isDark, ScrollController? scrollCtrl) {
     if (!_disclosureAccepted) {
       return Center(
         child: Padding(
@@ -478,7 +480,9 @@ class _ChatContactsSheetState extends ConsumerState<ChatContactsSheet>
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: () async {
-                  final granted = await FlutterContacts.requestPermission(readonly: true);
+                  final permStatus = await FlutterContacts.permissions.request(PermissionType.read);
+                  final granted = permStatus == PermissionStatus.granted ||
+                      permStatus == PermissionStatus.limited;
                   if (granted) {
                     await _loadPhoneContacts();
                   } else {
