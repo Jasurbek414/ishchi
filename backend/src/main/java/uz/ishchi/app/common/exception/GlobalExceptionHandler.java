@@ -1,11 +1,13 @@
 package uz.ishchi.app.common.exception;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -119,16 +122,26 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of(413, "Payload Too Large", "Fayl hajmi 5MB dan oshmasligi kerak"));
     }
 
-    @ExceptionHandler(org.apache.catalina.connector.ClientAbortException.class)
-    public void handleClientAbort(org.apache.catalina.connector.ClientAbortException ex) {
+    @ExceptionHandler({
+            org.apache.catalina.connector.ClientAbortException.class,
+            AsyncRequestNotUsableException.class
+    })
+    public void handleClientAbort(Exception ex) {
         // Client aborted/canceled stream (e.g., download paused, network dropped, app closed).
         log.debug("Mijoz ulanishni to'xtatdi (client aborted): {}", ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGeneric(Exception ex) {
+    public ResponseEntity<ErrorResponse> handleGeneric(Exception ex, HttpServletResponse response) {
+        if (response.isCommitted()) {
+            log.debug("Javob allaqachon yuborilgan (response committed): {}", ex.getMessage());
+            return null;
+        }
         log.error("Kutilmagan xatolik", ex);
+        // Reset any preset content-type (e.g. text/html from SSR pages) so Jackson can serialize JSON cleanly.
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ErrorResponse.of(500, "Internal Server Error", "Kutilmagan xatolik yuz berdi"));
     }
 }
