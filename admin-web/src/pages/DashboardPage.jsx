@@ -42,7 +42,7 @@ const STATUS_META = {
     pillClass: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
   },
   EXPIRED: {
-    label: 'Moderatsiyada',
+    label: 'Muddati tugagan',
     color: '#8B5CF6',
     pillClass: 'bg-violet-500/12 text-violet-600 dark:text-violet-400',
   },
@@ -388,8 +388,9 @@ export default function DashboardPage() {
       .catch((e) => setError(e instanceof ApiError ? e.message : "Statistikani yuklab bo'lmadi"));
   }, [days]);
 
+  const kycPending = stats?.kycPendingCount ?? stats?.unverifiedWorkers ?? 0;
   const moderationTotal =
-    (stats?.unverifiedWorkers || 0) +
+    kycPending +
     (stats?.pendingContracts || 0) +
     (stats?.openReports || 0) +
     (stats?.pendingFeedback || 0) +
@@ -765,7 +766,7 @@ export default function DashboardPage() {
               <div className="space-y-2.5">
                 <button
                   type="button"
-                  onClick={() => navigate('/users', { state: { role: 'WORKER', status: 'unverified' } })}
+                  onClick={() => navigate('/emergency?tab=KYC_PENDING')}
                   className="w-full px-3 py-2.5 rounded-xl bg-bg hover:bg-primary/8 border border-line/70 cursor-pointer flex items-center justify-between gap-2 text-left transition-colors font-sans"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -776,7 +777,7 @@ export default function DashboardPage() {
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/15 text-blue-600 tabular-nums">
-                      {stats.unverifiedWorkers || 0}
+                      {kycPending}
                     </span>
                     <ChevronRight size={15} className="text-text-secondary" />
                   </span>
@@ -784,14 +785,14 @@ export default function DashboardPage() {
 
                 <button
                   type="button"
-                  onClick={() => navigate('/emergency')}
+                  onClick={() => navigate('/emergency?tab=PENDING')}
                   className="w-full px-3 py-2.5 rounded-xl bg-bg hover:bg-primary/8 border border-line/70 cursor-pointer flex items-center justify-between gap-2 text-left transition-colors font-sans"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <span className="w-8 h-8 rounded-lg bg-violet-500/12 text-violet-600 flex items-center justify-center shrink-0">
                       <FileCheck size={16} />
                     </span>
-                    <span className="text-[13px] font-semibold text-text truncate">Shartnoma arizalari</span>
+                    <span className="text-[13px] font-semibold text-text truncate">24/7 shartnoma arizalari</span>
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-violet-500/15 text-violet-600 tabular-nums">
@@ -829,11 +830,30 @@ export default function DashboardPage() {
                     <span className="w-8 h-8 rounded-lg bg-amber-500/12 text-amber-600 flex items-center justify-center shrink-0">
                       <MessageSquare size={16} />
                     </span>
-                    <span className="text-[13px] font-semibold text-text truncate">Chat va murojaatlar</span>
+                    <span className="text-[13px] font-semibold text-text truncate">Call-Center arizalari</span>
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-600 tabular-nums">
-                      {(stats.pendingFeedback || 0) + (stats.openTickets || 0)}
+                      {stats.openTickets || 0}
+                    </span>
+                    <ChevronRight size={15} className="text-text-secondary" />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigate('/telegram')}
+                  className="w-full px-3 py-2.5 rounded-xl bg-bg hover:bg-primary/8 border border-line/70 cursor-pointer flex items-center justify-between gap-2 text-left transition-colors font-sans"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-sky-500/12 text-sky-600 flex items-center justify-center shrink-0">
+                      <MessageSquare size={16} />
+                    </span>
+                    <span className="text-[13px] font-semibold text-text truncate">Telegram fikr-mulohazalar</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/15 text-sky-600 tabular-nums">
+                      {stats.pendingFeedback || 0}
                     </span>
                     <ChevronRight size={15} className="text-text-secondary" />
                   </span>

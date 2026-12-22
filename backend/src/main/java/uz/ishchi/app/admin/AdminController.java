@@ -7,7 +7,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import uz.ishchi.app.admin.dto.ActiveRequest;
 import uz.ishchi.app.admin.dto.AdminJobApplicationResponse;
+import uz.ishchi.app.admin.dto.AdminJobCreateRequest;
 import uz.ishchi.app.admin.dto.AdminJobResponse;
+import uz.ishchi.app.admin.dto.AdminJobUpdateRequest;
 import uz.ishchi.app.admin.dto.AdminUserSummaryResponse;
 import uz.ishchi.app.admin.dto.BlockRequest;
 import uz.ishchi.app.admin.dto.AdminUserResponse;
@@ -28,6 +30,7 @@ import java.util.List;
 public class AdminController {
 
     private final AdminService adminService;
+    private final AdminJobService adminJobService;
     private final TelegramService telegramService;
 
     @GetMapping("/users")
@@ -89,6 +92,18 @@ public class AdminController {
             @RequestParam(required = false) String search,
             Pageable pageable) {
         return PageResponse.of(adminService.listJobs(status, regionId, professionId, blocked, search, pageable));
+    }
+
+    @PostMapping("/jobs")
+    @PreAuthorize("hasRole('ADMIN')")
+    public AdminJobResponse createJob(@Valid @RequestBody AdminJobCreateRequest request) {
+        return adminJobService.createJob(request);
+    }
+
+    @PatchMapping("/jobs/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public AdminJobResponse updateJob(@PathVariable Long id, @Valid @RequestBody AdminJobUpdateRequest request) {
+        return adminJobService.updateJob(id, request);
     }
 
     @PatchMapping("/jobs/{id}/blocked")

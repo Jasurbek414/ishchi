@@ -37,6 +37,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Page<User> findByRole(uz.ishchi.app.common.Role role, Pageable pageable);
 
+    List<User> findByRole(uz.ishchi.app.common.Role role, org.springframework.data.domain.Sort sort);
+
     long countByRole(uz.ishchi.app.common.Role role);
 
     long countByRoleAndActiveTrue(uz.ishchi.app.common.Role role);

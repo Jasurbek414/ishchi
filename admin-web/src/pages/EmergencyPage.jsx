@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Award,
   BadgeCheck,
@@ -68,19 +68,25 @@ function initialsOf(name) {
   return (name || 'U').slice(0, 2).toUpperCase();
 }
 
+const VALID_TABS = new Set(['WORKERS', 'KYC_PENDING', 'KYC_ALL', 'ALL', 'PENDING', 'APPROVED', 'REJECTED']);
+
 export default function EmergencyPage() {
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
   const [stats, setStats] = useState({ pendingCount: 0, approvedCount: 0, rejectedCount: 0, totalSpecialists: 0 });
   const [kycStats, setKycStats] = useState({ pendingCount: 0, approvedCount: 0, rejectedCount: 0, totalCount: 0 });
   const [globalStats, setGlobalStats] = useState(null);
   const [applications, setApplications] = useState([]);
+  const [knownCategories, setKnownCategories] = useState([]);
   const [kycSubmissions, setKycSubmissions] = useState([]);
   const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('WORKERS'); // WORKERS | KYC_PENDING | KYC_ALL | ALL | PENDING | APPROVED | REJECTED
+  const [statusFilter, setStatusFilter] = useState(VALID_TABS.has(initialTab) ? initialTab : 'WORKERS'); // WORKERS | KYC_PENDING | KYC_ALL | ALL | PENDING | APPROVED | REJECTED
   const [kycSubStatus, setKycSubStatus] = useState(''); // '' | PENDING | APPROVED | REJECTED
   const [categoryFilter, setCategoryFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [viewMode, setViewMode] = useState('list'); // list | grid
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
@@ -97,6 +103,22 @@ export default function EmergencyPage() {
   const [previewPhoto, setPreviewPhoto] = useState(null);
 
   const isKycMode = statusFilter === 'KYC_PENDING' || statusFilter === 'KYC_ALL';
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab && VALID_TABS.has(paramTab)) {
+      setStatusFilter(paramTab);
+      setPage(0);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
 
   const fetchStats = useCallback(async () => {
     try {
@@ -120,7 +142,7 @@ export default function EmergencyPage() {
         const effectiveStatus = statusFilter === 'KYC_PENDING' ? 'PENDING' : kycSubStatus || undefined;
         const data = await api.get('/api/admin/kyc/submissions', {
           status: effectiveStatus,
-          search: searchQuery.trim() || undefined,
+          search: debouncedSearch || undefined,
           page,
           size: pageSize,
         });
@@ -143,7 +165,7 @@ export default function EmergencyPage() {
       } else if (statusFilter === 'WORKERS') {
         const data = await api.get('/api/admin/users', {
           role: 'WORKER',
-          search: searchQuery.trim() || undefined,
+          search: debouncedSearch || undefined,
           page,
           size: pageSize,
           sort: 'id,desc',
@@ -167,9 +189,12 @@ export default function EmergencyPage() {
       } else {
         const query = { page, size: pageSize };
         if (statusFilter !== 'ALL') query.status = statusFilter;
+        if (categoryFilter) query.category = categoryFilter;
+        if (debouncedSearch) query.search = debouncedSearch;
         const data = await api.get('/api/admin/emergency/applications', query);
         const list = data?.content || [];
         setApplications(list);
+        setKnownCategories((prev) => [...new Set([...prev, ...list.map((a) => a.category).filter(Boolean)])].sort());
         setTotalPages(data?.totalPages || 1);
         setTotalElements(data?.totalElements ?? list.length);
         setSelectedWorker(null);
@@ -190,7 +215,7 @@ export default function EmergencyPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, kycSubStatus, searchQuery, page, pageSize, toast]);
+  }, [statusFilter, kycSubStatus, categoryFilter, debouncedSearch, page, pageSize, toast]);
 
   useEffect(() => {
     fetchStats();
@@ -214,25 +239,8 @@ export default function EmergencyPage() {
     }
   }
 
-  const categories = useMemo(
-    () => [...new Set(applications.map((a) => a.category).filter(Boolean))].sort(),
-    [applications]
-  );
-
-  const filteredApps = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return applications.filter((app) => {
-      if (categoryFilter && app.category !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        (app.workerFullName || '').toLowerCase().includes(q) ||
-        (app.phone || '').toLowerCase().includes(q) ||
-        (app.category || '').toLowerCase().includes(q) ||
-        (app.passportData || '').toLowerCase().includes(q) ||
-        String(app.id).includes(q)
-      );
-    });
-  }, [applications, searchQuery, categoryFilter]);
+  const categories = knownCategories;
+  const filteredApps = applications;
 
   async function handleApprove(app) {
     if (!window.confirm(`${app.workerFullName} arizasini va hujjatlarini tasdiqlaysizmi?`)) return;
@@ -478,6 +486,7 @@ export default function EmergencyPage() {
               onChange={(v) => {
                 setStatusFilter(v);
                 setPage(0);
+                setSearchParams(v === 'WORKERS' ? {} : { tab: v }, { replace: true });
               }}
               tabs={[
                 { value: 'WORKERS', label: 'Barcha ustalar', count: globalStats?.totalWorkers },
@@ -525,7 +534,10 @@ export default function EmergencyPage() {
                 <select
                   className="select !py-1.5 text-[12.5px] max-w-full"
                   value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
+                    setPage(0);
+                  }}
                 >
                   <option value="">Kasb (barchasi)</option>
                   {categories.map((c) => (

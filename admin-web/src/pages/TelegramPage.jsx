@@ -6,7 +6,6 @@ import { useToast } from '../components/Toast.jsx';
 import { PageHeader } from '../components/AdminUI.jsx';
 
 export default function TelegramPage() {
-  const toast = useToast();
   return (
     <div className="space-y-4">
       <PageHeader
@@ -21,6 +20,7 @@ export default function TelegramPage() {
 }
 
 function FeedbackCard() {
+  const toast = useToast();
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(0);
   const [data, setData] = useState(null);

@@ -10,6 +10,9 @@
    the three used to define the same brand colours separately and had begun to drift. */
 @import "./tokens.generated.css";
 
+/* Bind Tailwind v4 `dark:` utilities to [data-theme="dark"] used by ThemeToggle */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --color-primary: #2563eb;
@@ -314,6 +317,7 @@
 
   .toast-success { @apply bg-surface border-success/40 text-success; }
   .toast-error { @apply bg-surface border-danger/40 text-danger; }
+  .toast-warning { @apply bg-surface border-warning/40 text-warning; }
   .toast-info { @apply bg-surface border-line text-text; }
 
   .toast-dismiss {

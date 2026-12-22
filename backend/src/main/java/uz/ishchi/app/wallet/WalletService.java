@@ -17,6 +17,7 @@ import uz.ishchi.app.settings.AppSettings;
 import uz.ishchi.app.settings.AppSettingsService;
 import uz.ishchi.app.user.User;
 import uz.ishchi.app.user.UserRepository;
+import uz.ishchi.app.wallet.dto.AdminStarTransactionResponse;
 import uz.ishchi.app.wallet.dto.AdminTransactionResponse;
 import uz.ishchi.app.wallet.dto.StarTransactionResponse;
 import uz.ishchi.app.wallet.dto.TransactionResponse;
@@ -325,8 +326,17 @@ public class WalletService {
     @Transactional(readOnly = true)
     public Page<AdminTransactionResponse> adminListTransactions(TransactionType type, String search, Pageable pageable) {
         Page<WalletTransaction> page = walletTransactionRepository.searchForAdmin(type, search, pageable);
-        Map<Long, String> names = resolveFullNames(page.getContent());
+        List<User> users = page.getContent().stream().map(tx -> tx.getWallet().getUser()).toList();
+        Map<Long, String> names = resolveFullNames(users);
         return page.map(tx -> AdminTransactionResponse.from(tx, names.get(tx.getWallet().getUser().getId())));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AdminStarTransactionResponse> adminListStarTransactions(StarTransactionType type, String search, Pageable pageable) {
+        Page<StarTransaction> page = starTransactionRepository.searchForAdmin(type, search, pageable);
+        List<User> users = page.getContent().stream().map(tx -> tx.getWallet().getUser()).toList();
+        Map<Long, String> names = resolveFullNames(users);
+        return page.map(tx -> AdminStarTransactionResponse.from(tx, names.get(tx.getWallet().getUser().getId())));
     }
 
     private void grantEligibleBonuses(User user, WalletAccount wallet, AppSettings settings) {
@@ -358,9 +368,8 @@ public class WalletService {
         }
     }
 
-    private Map<Long, String> resolveFullNames(List<WalletTransaction> transactions) {
-        Map<Role, List<Long>> idsByRole = transactions.stream()
-                .map(tx -> tx.getWallet().getUser())
+    private Map<Long, String> resolveFullNames(List<User> users) {
+        Map<Role, List<Long>> idsByRole = users.stream()
                 .distinct()
                 .filter(u -> u.getRole() == Role.WORKER || u.getRole() == Role.EMPLOYER)
                 .collect(Collectors.groupingBy(User::getRole,

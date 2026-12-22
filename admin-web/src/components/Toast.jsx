@@ -26,6 +26,8 @@ export function ToastProvider({ children }) {
   const api = useMemo(
     () => ({
       show,
+      info: (message) => show(message, 'info'),
+      warning: (message) => show(message, 'warning'),
       success: (message) => show(message, 'success'),
       error: (message) => show(message, 'error'),
       dismiss,

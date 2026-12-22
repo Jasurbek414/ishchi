@@ -146,10 +146,19 @@ public class EmergencyService {
     }
 
     @Transactional(readOnly = true)
-    public Page<AdminEmergencyApplicationResponse> listApplications(EmergencyApplicationStatus status, Pageable pageable) {
-        Page<EmergencyApplication> page = (status != null)
-                ? applicationRepository.findByStatusOrderByCreatedAtDesc(status, pageable)
-                : applicationRepository.findAllByOrderByCreatedAtDesc(pageable);
+    public Page<AdminEmergencyApplicationResponse> listApplications(
+            EmergencyApplicationStatus status,
+            String category,
+            String search,
+            Pageable pageable
+    ) {
+        String cleanCategory = category != null && !category.isBlank() ? category.trim() : null;
+        String cleanSearch = search != null && !search.isBlank() ? search.trim() : null;
+        Page<EmergencyApplication> page = (cleanCategory != null || cleanSearch != null)
+                ? applicationRepository.searchForAdmin(status, cleanCategory, cleanSearch, pageable)
+                : (status != null
+                        ? applicationRepository.findByStatusOrderByCreatedAtDesc(status, pageable)
+                        : applicationRepository.findAllByOrderByCreatedAtDesc(pageable));
 
         return page.map(AdminEmergencyApplicationResponse::from);
     }

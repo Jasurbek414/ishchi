@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Size;
  */
 public record AdminAccountUpdateRequest(
         @NotBlank(message = "Joriy parolni kiriting") String currentPassword,
-        @Pattern(regexp = "|\\+998\\d{9}", message = "Telefon +998XXXXXXXXX ko'rinishida bo'lishi kerak") String phone,
+        @Pattern(regexp = "|\\+\\d{7,15}", message = "Telefon + va 7–15 ta raqamdan iborat xalqaro formatda bo'lishi kerak") String phone,
         @Size(max = 100, message = "Parol 100 belgidan oshmasin") String newPassword
 ) {
 }

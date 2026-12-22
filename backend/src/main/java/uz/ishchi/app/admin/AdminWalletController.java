@@ -7,9 +7,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import uz.ishchi.app.common.TransactionType;
 import uz.ishchi.app.common.dto.PageResponse;
+import uz.ishchi.app.wallet.StarTransactionType;
 import uz.ishchi.app.wallet.WalletService;
 import uz.ishchi.app.wallet.dto.AdminAdjustRequest;
 import uz.ishchi.app.wallet.dto.AdminAdjustStarsRequest;
+import uz.ishchi.app.wallet.dto.AdminStarTransactionResponse;
 import uz.ishchi.app.wallet.dto.AdminTransactionResponse;
 import uz.ishchi.app.wallet.dto.WalletResponse;
 
@@ -27,6 +29,14 @@ public class AdminWalletController {
             @RequestParam(required = false) String search,
             Pageable pageable) {
         return PageResponse.of(walletService.adminListTransactions(type, search, pageable));
+    }
+
+    @GetMapping("/star-transactions")
+    public PageResponse<AdminStarTransactionResponse> listStarTransactions(
+            @RequestParam(required = false) StarTransactionType type,
+            @RequestParam(required = false) String search,
+            Pageable pageable) {
+        return PageResponse.of(walletService.adminListStarTransactions(type, search, pageable));
     }
 
     @GetMapping("/{userId}")

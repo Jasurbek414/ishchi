@@ -104,10 +104,12 @@ export default function Layout() {
     return () => clearTimeout(t);
   }, [query, isOperator]);
 
-  const kycCount = (liveCounts?.unverifiedWorkers || 0) + (liveCounts?.pendingContracts || 0);
-  const chatCount = (liveCounts?.pendingFeedback || 0) + (liveCounts?.openTickets || 0);
+  const kycPending = liveCounts?.kycPendingCount ?? liveCounts?.unverifiedWorkers ?? 0;
+  const kycCount = kycPending + (liveCounts?.pendingContracts || 0);
+  const ticketCount = liveCounts?.openTickets || 0;
+  const feedbackCount = liveCounts?.pendingFeedback || 0;
   const reportCount = liveCounts?.openReports || 0;
-  const totalAlertCount = kycCount + chatCount + reportCount;
+  const totalAlertCount = kycCount + ticketCount + feedbackCount + reportCount;
 
   const ADMIN_NAV_ITEMS = [
     { to: '/', label: 'Boshqaruv paneli', icon: LayoutDashboard, end: true },
@@ -122,9 +124,9 @@ export default function Layout() {
     { to: '/jobs', label: 'Buyurtmalar', icon: Briefcase },
     {
       to: '/call-center',
-      label: 'Chat va murojaatlar',
-      icon: MessageSquare,
-      badge: chatCount > 0 ? chatCount : null,
+      label: 'Call-Center (1055)',
+      icon: Headphones,
+      badge: ticketCount > 0 ? ticketCount : null,
       badgeTone: 'danger',
     },
     {
@@ -139,7 +141,7 @@ export default function Layout() {
       icon: Star,
       isMatch: () => location.pathname === '/wallet' && location.search === '?tab=stars',
     },
-    { to: '/landing', label: 'Galereya va Stories', icon: Image },
+    { to: '/landing', label: 'Landing sahifa', icon: Image },
     { to: '/notifications', label: 'Yangiliklar', icon: Newspaper },
     { to: '/promo-banners', label: 'Reklama va aksiyalar', icon: Megaphone },
     {
@@ -149,10 +151,16 @@ export default function Layout() {
       badge: reportCount > 0 ? reportCount : null,
       badgeTone: 'danger',
     },
-    { to: '/map', label: 'Hududlar va kasblar', icon: Home },
+    { to: '/map', label: 'Hududlar va xarita', icon: Home },
     { to: '/professions', label: 'Kasblar katalogi', icon: Tags },
     { to: '/analytics', label: 'Hisobotlar va analitika', icon: BarChart3 },
-    { to: '/telegram', label: 'Telegram bot', icon: Send },
+    {
+      to: '/telegram',
+      label: 'Telegram bot',
+      icon: Send,
+      badge: feedbackCount > 0 ? feedbackCount : null,
+      badgeTone: 'danger',
+    },
     { to: '/settings', label: 'Sozlamalar', icon: Settings },
   ];
 
@@ -415,23 +423,34 @@ export default function Layout() {
                           type="button"
                           onClick={() => {
                             setAlertsOpen(false);
-                            navigate('/users', { state: { role: 'WORKER', status: 'unverified' } });
+                            navigate('/emergency?tab=KYC_PENDING');
                           }}
                           className="w-full text-left px-3 py-2 rounded-xl bg-bg hover:bg-primary/10 border-0 cursor-pointer flex items-center justify-between text-text"
                         >
                           <span>Usta tasdiqlash (KYC)</span>
-                          <strong>{liveCounts?.unverifiedWorkers || 0}</strong>
+                          <strong>{kycPending}</strong>
                         </button>
                         <button
                           type="button"
                           onClick={() => {
                             setAlertsOpen(false);
-                            navigate('/emergency');
+                            navigate('/emergency?tab=PENDING');
                           }}
                           className="w-full text-left px-3 py-2 rounded-xl bg-bg hover:bg-primary/10 border-0 cursor-pointer flex items-center justify-between text-text"
                         >
-                          <span>Shartnoma arizalari</span>
+                          <span>24/7 shartnoma arizalari</span>
                           <strong>{liveCounts?.pendingContracts || 0}</strong>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAlertsOpen(false);
+                            navigate('/call-center');
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-xl bg-bg hover:bg-primary/10 border-0 cursor-pointer flex items-center justify-between text-text"
+                        >
+                          <span>Call-Center arizalari</span>
+                          <strong>{ticketCount}</strong>
                         </button>
                         <button
                           type="button"
@@ -461,14 +480,16 @@ export default function Layout() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => navigate('/settings')}
-                className="hidden sm:flex w-9 h-9 rounded-xl border border-line bg-surface text-text-secondary hover:text-text items-center justify-center cursor-pointer"
-                title="Sozlamalar va yordam"
-              >
-                <HelpCircle size={18} />
-              </button>
+              {!isOperator && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/settings')}
+                  className="hidden sm:flex w-9 h-9 rounded-xl border border-line bg-surface text-text-secondary hover:text-text items-center justify-center cursor-pointer"
+                  title="Sozlamalar va yordam"
+                >
+                  <HelpCircle size={18} />
+                </button>
+              )}
 
               <ThemeToggle />
 

@@ -609,6 +609,44 @@ function BannerModal({ banner, regions, onClose, onSaved }) {
               <input type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} />
             </div>
             <div className="field sm:col-span-2">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="!mb-0">
+                  Maqsadli hududlar {regionIds.length === 0 ? '(barcha hududlar)' : `(${regionIds.length} ta tanlangan)`}
+                </label>
+                {regionIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setRegionIds([])}
+                    className="text-[11.5px] font-semibold text-primary bg-transparent border-0 cursor-pointer hover:underline"
+                  >
+                    Barchasi (tozalash)
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5 p-2.5 rounded-xl border border-line bg-bg/50 max-h-[140px] overflow-y-auto">
+                {regions.map((r) => {
+                  const selected = regionIds.includes(r.id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => toggleRegion(r.id)}
+                      className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-primary text-white border-primary'
+                          : 'bg-surface text-text-secondary border-line hover:text-text'
+                      }`}
+                    >
+                      {r.name}
+                    </button>
+                  );
+                })}
+                {regions.length === 0 && (
+                  <span className="text-[12px] text-text-secondary">Hududlar yuklanmoqda...</span>
+                )}
+              </div>
+            </div>
+            <div className="field sm:col-span-2">
               <label>Rasm {isNew ? '(ixtiyoriy)' : '(yangilash uchun tanlang)'}</label>
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImage(e.target.files?.[0] || null)} />
             </div>

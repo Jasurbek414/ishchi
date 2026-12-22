@@ -113,7 +113,7 @@ export default function ProfessionsPage() {
 
       {error && <div className="error-text">{error}</div>}
 
-      <div className="table-wrap">
+      <div className="table-wrap cards">
         <table>
           <thead>
             <tr>
@@ -127,19 +127,19 @@ export default function ProfessionsPage() {
           <tbody>
             {visibleItems?.map((p) => (
               <tr key={p.id}>
-                <td>{p.name}</td>
-                <td>{p.category}</td>
-                <td>
+                <td data-label="Nomi">{p.name}</td>
+                <td data-label="Kategoriya">{p.category}</td>
+                <td data-label="Buyurtmalarda">
                   {p.jobCount > 0
                     ? <span className="badge bg-text-secondary/12 text-text-secondary">{p.jobCount} ta</span>
                     : <span className="text-text-secondary text-[12.5px]">—</span>}
                 </td>
-                <td>
+                <td data-label="Holat">
                   <span className={`badge ${p.active ? 'badge-success' : 'badge-neutral'}`}>
                     {p.active ? 'Faol' : 'Faol emas'}
                   </span>
                 </td>
-                <td className="flex gap-2">
+                <td className="flex flex-wrap gap-2">
                   <button className="btn btn-outline" onClick={() => setEditing(p)}>Tahrirlash</button>
                   <button
                     className={p.active ? 'btn btn-outline-danger' : 'btn btn-primary'}

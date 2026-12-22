@@ -30,6 +30,7 @@ public record StatsResponse(
         long pendingContracts,
         long openTickets,
         long totalStarsBalance,
+        long kycPendingCount,
         double usersGrowthPct,
         double workersGrowthPct,
         double jobsGrowthPct,

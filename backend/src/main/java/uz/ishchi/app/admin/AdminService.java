@@ -25,6 +25,7 @@ import uz.ishchi.app.job.JobApplicationRepository;
 import uz.ishchi.app.common.FileStorageService;
 import uz.ishchi.app.job.JobImageRepository;
 import uz.ishchi.app.job.JobRepository;
+import uz.ishchi.app.kyc.KycStatus;
 import uz.ishchi.app.kyc.KycVerificationRepository;
 import uz.ishchi.app.profile.EmployerProfile;
 import uz.ishchi.app.profile.EmployerProfileRepository;
@@ -489,6 +490,7 @@ public class AdminService {
                 emergencyApplicationRepository.countByStatus(EmergencyApplicationStatus.PENDING),
                 operatorTicketRepository.countByStatus(TicketStatus.NEW),
                 walletAccountRepository.sumAllStarsBalances(),
+                kycVerificationRepository.countByStatus(KycStatus.PENDING),
                 growthPercent(curUsers, prevUsers),
                 growthPercent(curWorkers, prevWorkers),
                 growthPercent(curJobs, prevJobs),

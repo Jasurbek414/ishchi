@@ -5,7 +5,6 @@ import { useToast } from '../components/Toast.jsx';
 import { PageHeader } from '../components/AdminUI.jsx';
 
 export default function LandingPage() {
-  const toast = useToast();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -21,7 +20,7 @@ export default function LandingPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Galereya va Landing sahifa"
+        title="Landing sahifa"
         subtitle="uzbishchi.uz bosh sahifasidagi hero matni, imkoniyatlar va yo'l xaritasini boshqarish"
       />
       {error && <div className="error-text">{error}</div>}
@@ -119,6 +118,7 @@ function HeroCard({ data, onSaved }) {
 }
 
 function ItemsCard({ title, hint, type, items, onChanged }) {
+  const toast = useToast();
   const [editing, setEditing] = useState(null); // null = closed, {} = new, {id,...} = edit
   const [busyId, setBusyId] = useState(null);
   const [localItems, setLocalItems] = useState(items);

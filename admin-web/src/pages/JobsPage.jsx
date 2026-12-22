@@ -13,7 +13,9 @@ import {
   Hourglass,
   MapPin,
   MoreVertical,
+  Pencil,
   Phone,
+  Plus,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -26,6 +28,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client.js';
+import Modal from '../components/Modal.jsx';
 import { useToast } from '../components/Toast.jsx';
 import {
   DataPagination,
@@ -110,6 +113,7 @@ export default function JobsPage() {
   const [busyId, setBusyId] = useState(null);
 
   const [selectedJob, setSelectedJob] = useState(null);
+  const [editingJob, setEditingJob] = useState(null); // null | {} (new) | job object (edit)
   const [previewPhoto, setPreviewPhoto] = useState(null);
 
   useEffect(() => {
@@ -271,6 +275,13 @@ export default function JobsPage() {
               className="btn bg-surface border border-line text-text hover:bg-bg inline-flex items-center gap-1.5"
             >
               <BarChart3 size={15} /> Hisobot
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingJob({})}
+              className="btn btn-primary inline-flex items-center gap-1.5"
+            >
+              <Plus size={15} /> Yangi buyurtma
             </button>
           </>
         }
@@ -590,6 +601,7 @@ export default function JobsPage() {
               job={selectedJob}
               busy={busyId === selectedJob.id}
               onClose={() => setSelectedJob(null)}
+              onEdit={() => setEditingJob(selectedJob)}
               onToggleBlocked={() => toggleBlocked(selectedJob)}
               onChangeStatus={(next) => updateJobStatus(selectedJob, next)}
               onDelete={() => removeJob(selectedJob)}
@@ -598,6 +610,21 @@ export default function JobsPage() {
           )}
         </InspectorPanel>
       </div>
+
+      {editingJob !== null && (
+        <JobFormModal
+          job={editingJob}
+          regions={regions}
+          professions={professions}
+          onClose={() => setEditingJob(null)}
+          onSaved={(saved) => {
+            setEditingJob(null);
+            setSelectedJob(saved);
+            load();
+            loadStats();
+          }}
+        />
+      )}
 
       <LightboxModal
         src={previewPhoto?.src}
@@ -612,6 +639,7 @@ function JobInspector({
   job,
   busy,
   onClose,
+  onEdit,
   onToggleBlocked,
   onChangeStatus,
   onDelete,
@@ -857,8 +885,16 @@ function JobInspector({
           </div>
         )}
 
-        {/* Bottom Sticky Action Row matching mockup */}
+        {/* Bottom Sticky Action Row */}
         <div className="pt-2 border-t border-line grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onEdit}
+            className="col-span-2 py-2 px-3 rounded-xl border border-line bg-surface hover:bg-bg text-text font-bold text-[12px] cursor-pointer flex items-center justify-center gap-1.5 font-sans"
+          >
+            <Pencil size={14} /> Ma&apos;lumotlarni tahrirlash
+          </button>
           <button
             type="button"
             disabled={busy}
@@ -897,6 +933,177 @@ function InfoItem({ icon: Icon, label, value }) {
       </span>
       <span className="font-semibold text-text text-right">{value || '—'}</span>
     </div>
+  );
+}
+
+function JobFormModal({ job, regions, professions, onClose, onSaved }) {
+  const toast = useToast();
+  const isNew = !job?.id;
+  const [title, setTitle] = useState(job?.title || '');
+  const [description, setDescription] = useState(job?.description || '');
+  const [professionId, setProfessionId] = useState(String(job?.professionId || professions[0]?.id || ''));
+  const [regionId, setRegionId] = useState(String(job?.regionId || regions[0]?.id || ''));
+  const [districtId, setDistrictId] = useState(String(job?.districtId || ''));
+  const [districts, setDistricts] = useState([]);
+  const [payment, setPayment] = useState(String(job?.payment ?? ''));
+  const [paymentType, setPaymentType] = useState(job?.paymentType || 'FIXED');
+  const [jobType, setJobType] = useState(job?.jobType || 'DAILY');
+  const [workersNeeded, setWorkersNeeded] = useState(String(job?.workersNeeded ?? 1));
+  const [urgent, setUrgent] = useState(Boolean(job?.urgent));
+  const [employerPhone, setEmployerPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!regionId) {
+      setDistricts([]);
+      setDistrictId('');
+      return;
+    }
+    api
+      .get(`/api/regions/${regionId}/districts`)
+      .then((list) => {
+        const items = list || [];
+        setDistricts(items);
+        setDistrictId((cur) => (items.some((d) => String(d.id) === String(cur)) ? cur : String(items[0]?.id || '')));
+      })
+      .catch(() => setDistricts([]));
+  }, [regionId]);
+
+  async function submit(e) {
+    e.preventDefault();
+    setError(null);
+    const numPayment = Number(payment);
+    if (!title.trim() || !description.trim()) {
+      setError("Buyurtma nomi va tavsifini kiriting");
+      return;
+    }
+    if (!professionId || !regionId || !districtId) {
+      setError("Kasb, viloyat va tumanni tanlang");
+      return;
+    }
+    if (!(numPayment > 0)) {
+      setError("Narx 0 dan katta bo'lishi kerak");
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        description: description.trim(),
+        professionId: Number(professionId),
+        regionId: Number(regionId),
+        districtId: Number(districtId),
+        payment: numPayment,
+        paymentType,
+        jobType,
+        workersNeeded: Math.max(1, Number(workersNeeded) || 1),
+        urgent,
+      };
+      let saved;
+      if (isNew) {
+        if (employerPhone.trim()) payload.employerPhone = employerPhone.trim();
+        saved = await api.post('/api/admin/jobs', payload);
+        toast.success('Yangi buyurtma yaratildi');
+      } else {
+        saved = await api.patch(`/api/admin/jobs/${job.id}`, payload);
+        toast.success('Buyurtma yangilandi');
+      }
+      onSaved(saved);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Saqlab bo'lmadi");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal onClose={onClose} title={isNew ? 'Yangi buyurtma yaratish' : `Buyurtmani tahrirlash #${job.id}`}>
+      <form onSubmit={submit} className="space-y-3 max-h-[75vh] overflow-y-auto pr-1">
+        {isNew && (
+          <div className="field">
+            <label>Ish beruvchi telefoni (ixtiyoriy — bo&apos;sh qolsa platforma nomidan joylanadi)</label>
+            <input
+              type="text"
+              value={employerPhone}
+              onChange={(e) => setEmployerPhone(e.target.value)}
+              placeholder="+998901234567"
+            />
+          </div>
+        )}
+        <div className="field">
+          <label>Buyurtma nomi *</label>
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} required />
+        </div>
+        <div className="field">
+          <label>Tavsif *</label>
+          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} required />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="field">
+            <label>Kasb *</label>
+            <select value={professionId} onChange={(e) => setProfessionId(e.target.value)} required>
+              <option value="">Tanlang</option>
+              {professions.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label>Kerakli ishchilar soni</label>
+            <input type="number" min="1" value={workersNeeded} onChange={(e) => setWorkersNeeded(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Viloyat *</label>
+            <select value={regionId} onChange={(e) => { setRegionId(e.target.value); setDistrictId(''); }} required>
+              <option value="">Tanlang</option>
+              {regions.map((r) => (
+                <option key={r.id} value={r.id}>{r.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label>Tuman / shahar *</label>
+            <select value={districtId} onChange={(e) => setDistrictId(e.target.value)} required>
+              <option value="">Tanlang</option>
+              {districts.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label>To&apos;lov (so&apos;m) *</label>
+            <input type="number" min="1" value={payment} onChange={(e) => setPayment(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label>To&apos;lov turi</label>
+            <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)}>
+              <option value="FIXED">Bir martalik</option>
+              <option value="DAILY_RATE">Kunlik</option>
+            </select>
+          </div>
+          <div className="field sm:col-span-2">
+            <label>Ish turi</label>
+            <select value={jobType} onChange={(e) => setJobType(e.target.value)}>
+              <option value="DAILY">Bir kunlik</option>
+              <option value="TEMPORARY">Vaqtinchalik</option>
+              <option value="PERMANENT">Doimiy</option>
+            </select>
+          </div>
+        </div>
+        <div className="field field-checkbox">
+          <input type="checkbox" id="job-urgent" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />
+          <label htmlFor="job-urgent" className="m-0">Shoshilinch (bugunga kerak)</label>
+        </div>
+        {error && <div className="error-text">{error}</div>}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-outline" onClick={onClose}>Bekor qilish</button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Saqlanmoqda...' : 'Saqlash'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

@@ -23,9 +23,11 @@ public class AdminEmergencyController {
     @GetMapping("/applications")
     public ResponseEntity<PageResponse<AdminEmergencyApplicationResponse>> listApplications(
             @RequestParam(required = false) EmergencyApplicationStatus status,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String search,
             Pageable pageable
     ) {
-        return ResponseEntity.ok(PageResponse.of(emergencyService.listApplications(status, pageable)));
+        return ResponseEntity.ok(PageResponse.of(emergencyService.listApplications(status, category, search, pageable)));
     }
 
     @GetMapping("/stats")

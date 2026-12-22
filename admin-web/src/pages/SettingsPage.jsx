@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client.js';
 import { useAppSettings } from '../settings/AppSettingsContext.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { useToast } from '../components/Toast.jsx';
 import { PageHeader } from '../components/AdminUI.jsx';
 
 export default function SettingsPage() {
@@ -9,13 +11,183 @@ export default function SettingsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Sozlamalar"
-        subtitle="Admin akkaunt xavfsizligi, ilova mavzusi, xarita manbasi va umumiy parametrlar"
+        subtitle="Admin va operator akkauntlari xavfsizligi, ilova mavzusi, xarita manbasi va umumiy parametrlar"
       />
       <AdminAccountCard />
+      <OperatorAccountsCard />
       <AppThemeSettingsCard />
       <AppInfoSettingsCard />
       <MapSettingsCard />
-      <BroadcastNotificationCard />
+      <div className="card mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="mt-0 mx-0 mb-1">Ommaviy bildirishnomalar</h3>
+          <p className="m-0 text-text-secondary text-[13px]">
+            Push-bildirishnoma va Telegram ommaviy xabarlari alohida Bildirishnomalar bo'limida boshqariladi.
+          </p>
+        </div>
+        <Link to="/notifications" className="btn btn-outline no-underline shrink-0">
+          Bildirishnomalar bo'limiga o'tish →
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function OperatorAccountsCard() {
+  const toast = useToast();
+  const [operators, setOperators] = useState(null);
+  const [phone, setPhone] = useState('+998');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const load = () => {
+    api.get('/api/admin/operators')
+      .then(setOperators)
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Operatorlarni yuklab bo'lmadi"));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  async function createOperator(e) {
+    e.preventDefault();
+    setError(null);
+    const trimmed = phone.trim();
+    if (!/^\+\d{7,15}$/.test(trimmed)) {
+      setError("Telefon + va 7–15 ta raqamdan iborat bo'lsin");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Parol kamida 8 belgidan iborat bo'lsin");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post('/api/admin/operators', { phone: trimmed, password });
+      toast.success('Yangi Call-Center operatori yaratildi');
+      setPhone('+998');
+      setPassword('');
+      load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Operator qo'shib bo'lmadi");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleActive(op) {
+    try {
+      await api.patch(`/api/admin/operators/${op.id}/active`, { active: !op.active });
+      toast.success(op.active ? 'Operator bloklandi' : 'Operator faollashtirildi');
+      load();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Amalni bajarib bo'lmadi");
+    }
+  }
+
+  async function resetPassword(op) {
+    const next = window.prompt(`${op.phone} uchun yangi parol (kamida 8 belgi):`);
+    if (!next) return;
+    if (next.length < 8) {
+      toast.error("Parol kamida 8 belgidan iborat bo'lsin");
+      return;
+    }
+    try {
+      await api.patch(`/api/admin/operators/${op.id}/password`, { newPassword: next });
+      toast.success("Operator paroli yangilandi");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Parolni yangilab bo'lmadi");
+    }
+  }
+
+  async function removeOperator(op) {
+    if (!window.confirm(`${op.phone} operator akkauntini o'chirasizmi?`)) return;
+    try {
+      await api.del(`/api/admin/operators/${op.id}`);
+      toast.success("Operator o'chirildi");
+      load();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "O'chirib bo'lmadi");
+    }
+  }
+
+  return (
+    <div className="card mt-6">
+      <h3 className="mt-0 mx-0 mb-1">Call-Center operatorlari (OPERATOR)</h3>
+      <p className="mt-0 mx-0 mb-4 text-text-secondary text-[13px]">
+        1055 Call-Center va xarita bo'limiga kiruvchi dispetcher-operator hisoblarini yaratish va boshqarish.
+      </p>
+
+      <form onSubmit={createOperator} className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        <input
+          type="tel"
+          className="input"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="+998901234567"
+          disabled={busy}
+        />
+        <input
+          type="password"
+          className="input"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Parol (kamida 8 belgi)"
+          autoComplete="new-password"
+          disabled={busy}
+        />
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Qo\'shilmoqda...' : '+ Operator qo\'shish'}
+        </button>
+      </form>
+
+      {error && <div className="error-text">{error}</div>}
+      {!operators && !error && <p className="text-[13px] text-text-secondary">Yuklanmoqda...</p>}
+      {operators && operators.length === 0 && (
+        <div className="text-[13px] text-text-secondary">Hozircha operator hisoblari yo'q.</div>
+      )}
+      {operators && operators.length > 0 && (
+        <div className="table-wrap cards">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Telefon</th>
+                <th>Holat</th>
+                <th>Yaratilgan</th>
+                <th>Amallar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {operators.map((op) => (
+                <tr key={op.id}>
+                  <td data-label="ID" className="tabular-nums">#{op.id}</td>
+                  <td data-label="Telefon" className="font-mono font-semibold">{op.phone}</td>
+                  <td data-label="Holat">
+                    <span className={`badge ${op.active ? 'badge-success' : 'badge-danger'}`}>
+                      {op.active ? 'Faol' : 'Bloklangan'}
+                    </span>
+                  </td>
+                  <td data-label="Yaratilgan">{op.createdAt ? new Date(op.createdAt).toLocaleDateString('uz-UZ') : '—'}</td>
+                  <td>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" className="btn btn-outline !py-1 !px-2.5 text-[12px]" onClick={() => resetPassword(op)}>
+                        Parol
+                      </button>
+                      <button type="button" className="btn btn-outline !py-1 !px-2.5 text-[12px]" onClick={() => toggleActive(op)}>
+                        {op.active ? 'Bloklash' : 'Yoqish'}
+                      </button>
+                      <button type="button" className="btn btn-danger !py-1 !px-2.5 text-[12px]" onClick={() => removeOperator(op)}>
+                        O'chirish
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
@@ -48,8 +220,8 @@ function AdminAccountCard() {
       setError("Yangi telefon raqam yoki yangi parolni kiriting");
       return;
     }
-    if (phoneChanged && !/^\+998\d{9}$/.test(trimmedPhone)) {
-      setError('Telefon +998XXXXXXXXX ko\'rinishida bo\'lishi kerak');
+    if (phoneChanged && !/^\+\d{7,15}$/.test(trimmedPhone)) {
+      setError('Telefon + va 7–15 ta raqamdan iborat xalqaro formatda bo\'lishi kerak');
       return;
     }
     if (newPassword && newPassword.length < 8) {
@@ -142,11 +314,13 @@ function AppThemeSettingsCard() {
   const [success, setSuccess] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  if (settings && !initialized) {
-    setThemeMode(settings.defaultThemeMode ?? 'LIGHT');
-    setSeedColor(settings.defaultSeedColor ?? '#0284C7');
-    setInitialized(true);
-  }
+  useEffect(() => {
+    if (settings && !initialized) {
+      setThemeMode(settings.defaultThemeMode ?? 'LIGHT');
+      setSeedColor(settings.defaultSeedColor ?? '#0284C7');
+      setInitialized(true);
+    }
+  }, [settings, initialized]);
 
   async function save(e) {
     e.preventDefault();
@@ -238,13 +412,15 @@ function AppInfoSettingsCard() {
   const [success, setSuccess] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  if (settings && !initialized) {
-    setPhone(settings.supportPhone ?? '');
-    setEmail(settings.supportEmail ?? '');
-    setTelegram(settings.supportTelegram ?? '');
-    setAboutText(settings.aboutText ?? '');
-    setInitialized(true);
-  }
+  useEffect(() => {
+    if (settings && !initialized) {
+      setPhone(settings.supportPhone ?? '');
+      setEmail(settings.supportEmail ?? '');
+      setTelegram(settings.supportTelegram ?? '');
+      setAboutText(settings.aboutText ?? '');
+      setInitialized(true);
+    }
+  }, [settings, initialized]);
 
   async function save(e) {
     e.preventDefault();
@@ -333,11 +509,13 @@ function MapSettingsCard() {
   const [success, setSuccess] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  if (settings && !initialized) {
-    setUrl(settings.mapTileUrl ?? '');
-    setAttribution(settings.mapAttribution ?? '');
-    setInitialized(true);
-  }
+  useEffect(() => {
+    if (settings && !initialized) {
+      setUrl(settings.mapTileUrl ?? '');
+      setAttribution(settings.mapAttribution ?? '');
+      setInitialized(true);
+    }
+  }, [settings, initialized]);
 
   async function save(e) {
     e.preventDefault();
@@ -420,88 +598,4 @@ function MapSettingsCard() {
   );
 }
 
-function BroadcastNotificationCard() {
-  const [regions, setRegions] = useState([]);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [role, setRole] = useState('');
-  const [regionId, setRegionId] = useState('');
-  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(null);
-  const [sending, setSending] = useState(false);
 
-  useEffect(() => { api.get('/api/regions').then(setRegions).catch(() => {}); }, []);
-
-  async function send(e) {
-    e.preventDefault();
-    if (!title.trim() || !body.trim()) {
-      setError("Sarlavha va matnni to'ldiring");
-      return;
-    }
-    const audience = !role
-      ? 'HAMMA foydalanuvchiga'
-      : `${role === 'WORKER' ? 'ishchilarga' : 'ish beruvchilarga'}${regionId ? ' (tanlangan hududda)' : ''}`;
-    if (!confirm(`Ushbu bildirishnoma ${audience} yuboriladi. Buni orqaga qaytarib bo'lmaydi. Davom etasizmi?`)) return;
-    setSending(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      await api.post('/api/admin/notifications/broadcast', {
-        title: title.trim(),
-        body: body.trim(),
-        role: role || undefined,
-        regionId: role && regionId ? Number(regionId) : undefined,
-      });
-      setSuccess("Bildirishnoma yuborildi");
-      setTitle('');
-      setBody('');
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Yuborib bo'lmadi");
-    } finally {
-      setSending(false);
-    }
-  }
-
-  return (
-    <div className="card mt-6">
-      <h3 className="mt-0 mx-0 mb-1">Push-bildirishnoma yuborish</h3>
-      <p className="mt-0 mx-0 mb-4 text-text-secondary text-[13px]">
-        Push-bildirishnoma qurilmasida ilovani o'rnatgan va ro'yxatdan o'tgan foydalanuvchilarga yuboriladi.
-      </p>
-      <form onSubmit={send}>
-        <div className="field">
-          <label>Sarlavha</label>
-          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="masalan: Yangilik" />
-        </div>
-        <div className="field">
-          <label>Matn</label>
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Xabar matni" />
-        </div>
-        <div className="field">
-          <label>Kimga</label>
-          <select value={role} onChange={(e) => { setRole(e.target.value); setRegionId(''); }}>
-            <option value="">Hammaga</option>
-            <option value="WORKER">Faqat ishchilar</option>
-            <option value="EMPLOYER">Faqat ish beruvchilar</option>
-          </select>
-        </div>
-        {role && (
-          <div className="field">
-            <label>Hudud (ixtiyoriy)</label>
-            <select value={regionId} onChange={(e) => setRegionId(e.target.value)}>
-              <option value="">Barcha hududlar</option>
-              {regions.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </select>
-          </div>
-        )}
-        {error && <div className="error-text">{error}</div>}
-        {success && <div className="text-success text-[13px] mb-3.5">{success}</div>}
-        <button type="submit" className="btn btn-primary" disabled={sending}>
-          {sending ? 'Yuborilmoqda...' : 'Yuborish'}
-        </button>
-      </form>
-    </div>
-  );
-}

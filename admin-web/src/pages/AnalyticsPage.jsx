@@ -129,7 +129,7 @@ export default function AnalyticsPage() {
           {mapStats?.regions?.length > 0 && (
             <div className="card">
               <h3 className="mt-0 mx-0 mb-4">Hududlar bo&apos;yicha faollik</h3>
-              <div className="table-wrap">
+              <div className="table-wrap cards">
                 <table>
                   <thead>
                     <tr>
@@ -142,10 +142,10 @@ export default function AnalyticsPage() {
                   <tbody>
                     {mapStats.regions.map((r) => (
                       <tr key={r.regionId}>
-                        <td><strong>{r.regionName}</strong></td>
-                        <td>{Number(r.workerCount || 0).toLocaleString('uz-UZ')}</td>
-                        <td>{Number(r.activeJobCount || 0).toLocaleString('uz-UZ')}</td>
-                        <td>
+                        <td data-label="Hudud"><strong>{r.regionName}</strong></td>
+                        <td data-label="Ishchilar">{Number(r.workerCount || 0).toLocaleString('uz-UZ')}</td>
+                        <td data-label="Faol e'lonlar">{Number(r.activeJobCount || 0).toLocaleString('uz-UZ')}</td>
+                        <td data-label="Holat">
                           <span className="badge badge-neutral">{r.operationMode || 'FULL_ACCESS'}</span>
                         </td>
                       </tr>
@@ -158,7 +158,7 @@ export default function AnalyticsPage() {
 
           <div className="card">
             <h3 className="mt-0 mx-0 mb-4">Kunlik o&apos;sish jadvali (oxirgi {days} kun)</h3>
-            <div className="table-wrap">
+            <div className="table-wrap cards">
               <table>
                 <thead>
                   <tr>
@@ -170,9 +170,9 @@ export default function AnalyticsPage() {
                 <tbody>
                   {[...(stats.userGrowthSeries || [])].reverse().slice(0, 15).map((row) => (
                     <tr key={row.date}>
-                      <td>{row.date} ({row.label})</td>
-                      <td><strong>+{row.newUsers}</strong></td>
-                      <td>{row.activeUsers}</td>
+                      <td data-label="Sana">{row.date} ({row.label})</td>
+                      <td data-label="Yangi ro'yxatdan o'tganlar"><strong>+{row.newUsers}</strong></td>
+                      <td data-label="Faol sessiyalar">{row.activeUsers}</td>
                     </tr>
                   ))}
                 </tbody>
